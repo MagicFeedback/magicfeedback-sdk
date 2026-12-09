@@ -1613,7 +1613,8 @@ export class Form {
             } else {
                 // Not answered yet: only a page without conditions has a known way out
                 const conditional = node.edges.some((e) =>
-                    e.typeCondition !== ConditionType.DIRECT && e.typeCondition !== ConditionType.PRECONDITIONAL);
+                    e.typeCondition !== ConditionType.DIRECT && e.typeCondition !== ConditionType.PRECONDITIONAL &&
+                    e.typeCondition !== ConditionType.QUESTION);
                 if (conditional) break;
                 nextId = this.graph.getNextEdgeByDefault(node);
             }
@@ -1621,7 +1622,8 @@ export class Form {
             const next = nextId ? this.graph.getNodeById(nextId) : undefined;
             if (!next) break;
 
-            const preconditions = next.edges.filter((e) => e.typeCondition === ConditionType.PRECONDITIONAL);
+            const preconditions = next.edges.filter((e) =>
+                e.typeCondition === ConditionType.PRECONDITIONAL || e.typeCondition === ConditionType.QUESTION);
             if (preconditions.some((e) => !this.latestAnswer(e.questionRef))) break;
 
             if (this.skipsByPreconditions(next)) {
@@ -1633,6 +1635,7 @@ export class Form {
 
             for (const question of next.questions) {
                 if (question.type === FEEDBACKAPPANSWERTYPE.INFO_PAGE) continue;
+                if (this.hidesQuestion(next, question)) continue;
                 // A MAX_DIFF is served as one page per screen, all with the same ref
                 if (seen.has(question.ref)) continue;
                 seen.add(question.ref);
@@ -1771,9 +1774,12 @@ export class Form {
             return;
         }
 
-        // Questions hidden by earlier answers (a matrix whose rows come from
-        // another question, DD-1094). With none left the page is skipped too.
-        nextPage.questions = shownQuestions(nextPage.allQuestions, (ref) => this.latestAnswer(ref));
+        // Questions hidden by earlier answers (DD-1094): a matrix whose rows
+        // come from another question, and a question with its own "show only
+        // if" rule. A hidden question is not required and sends no answer.
+        // With none left the page is skipped too.
+        nextPage.questions = shownQuestions(nextPage.allQuestions, (ref) => this.latestAnswer(ref))
+            .filter((question) => !this.hidesQuestion(nextPage!, question));
         if (nextPage.questions.length === 0) {
             this.feedback.answers = [];
             await this.renderNextQuestion(form, nextPage);
@@ -1822,7 +1828,25 @@ export class Form {
      * @private
      */
     private skipsByPreconditions(page: PageNode): boolean {
-        const preconditionalRoute: PageRoute[] = page.edges.filter(edge => edge.typeCondition === 'PRECONDITIONAL').sort((a, b) => {
+        return this.blockedBy(page.edges.filter(edge => edge.typeCondition === ConditionType.PRECONDITIONAL));
+    }
+
+    /**
+     * Whether `question` of `page` is hidden by its own QUESTION rules
+     * (DD-1094): same logic as a page's preconditions, on the rules whose
+     * `targetQuestionRef` is the question.
+     */
+    private hidesQuestion(page: PageNode, question: NativeQuestion): boolean {
+        return this.blockedBy(page.edges.filter(edge =>
+            edge.typeCondition === ConditionType.QUESTION && edge.targetQuestionRef === question.ref));
+    }
+
+    /**
+     * Whether a set of show / skip rules blocks what they apply to: a NEXT
+     * rule whose condition is met, or any ALLOW rule that is not (AND).
+     */
+    private blockedBy(routes: PageRoute[]): boolean {
+        const preconditionalRoute: PageRoute[] = [...routes].sort((a, b) => {
             // Sort by position
             if (a.position < b.position) return -1;
             if (a.position > b.position) return 1;

@@ -10,6 +10,9 @@ export enum ConditionType {
     LOGICAL = 'LOGICAL',
     DIRECT = 'DIRECT',
     PRECONDITIONAL = 'PRECONDITIONAL',
+    // DD-1094: shows (ALLOW) or skips (NEXT) one question of the page, the
+    // one in `targetQuestionRef`, like PRECONDITIONAL does for the whole page.
+    QUESTION = 'QUESTION',
 }
 
 export enum OperatorType {
@@ -44,6 +47,8 @@ export class PageRoute {
     integrationPageId: string;
     position: number;
     option: string[];
+    /** QUESTION rules: the ref of the question of this page they show or hide. */
+    targetQuestionRef?: string | null;
 
     constructor(
         id: string,
