@@ -14,6 +14,7 @@ import {Page} from "./page";
 import {ConditionType, OperatorType, PageRoute, TransitionType} from "./pageRoute";
 import {History} from "./History";
 import {PageNode} from "./pageNode";
+import {shownQuestions} from "./shownQuestions";
 import {t} from "../services/i18n";
 import {detectSurveyLang, toBaseAnswers} from "../services/surveyLang";
 import {armGhostTapGuard} from "../utils/ghostTapGuard";
@@ -1765,6 +1766,15 @@ export class Form {
 
         // A page whose preconditions are not met is skipped, routing on from it
         if (this.skipsByPreconditions(nextPage)) {
+            this.feedback.answers = [];
+            await this.renderNextQuestion(form, nextPage);
+            return;
+        }
+
+        // Questions hidden by earlier answers (a matrix whose rows come from
+        // another question, DD-1094). With none left the page is skipped too.
+        nextPage.questions = shownQuestions(nextPage.allQuestions, (ref) => this.latestAnswer(ref));
+        if (nextPage.questions.length === 0) {
             this.feedback.answers = [];
             await this.renderNextQuestion(form, nextPage);
             return;

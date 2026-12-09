@@ -6,6 +6,10 @@ We recommend keeping your SDK up-to-date to benefit from the latest features, bu
 
 Please refer to the specific version number for detailed information.
 
+## [Unreleased]
+- **New (matrix rows from an earlier answer, DD-1094, Dawn Capital):** a matrix with `assets.rowsFrom` (the ref of an earlier question) only shows the rows picked in that question: the intersection of its own rows (`options`) and that answer, compared without case or surrounding spaces. Translated rows (`optionLabels`) are filtered by the same positions. With no row left, or no answer to that question, the matrix is not shown: it is not required and sends no answer, and a screen left with no question is skipped. Going back and changing the source answer filters again. A required filtered matrix only asks for the rows it shows. `previewQuestion` / `previewPage` show every row; dynamic (AGENT) surveys are unchanged. New `PageNode.allQuestions` keeps the page's full list; `PageNode.questions` is what is shown.
+- **Tests:** `test/matrixRowsFrom.test.ts`.
+
 ## 🚀 [2.2.48] - 2026-11-26
 - **Fix (follow up language, DD-495, FCK):** the follow up request now carries `lang`, the language the survey is shown in. Closed answers are sent in the survey's base language, so on the English version of a Danish survey the AI follow up came back in Danish. The API uses it to tell AI Events the language to write in.
 - **Fix (matrix rows, DD-495, FCK):** a matrix shows its rows in the survey language when the API serves `assets.optionLabels` (translated rows, aligned with `assets.options`). The radio names and the stored answers keep the base-language rows, so reports, routes and required checks are unchanged. Without `optionLabels` nothing changes.

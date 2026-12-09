@@ -140,6 +140,12 @@ export type QuestionAssetsByType = {
     [FEEDBACKAPPANSWERTYPE.MULTI_QUESTION_MATRIX]: QuestionAssetsBase & {
         options?: string[];
         exclusiveAnswers?: string[];
+        /**
+         * Ref of an earlier question (DD-1094). When set, the matrix only shows
+         * the rows picked there (intersection with `options`) and is skipped when
+         * none is left. See `shownQuestions`.
+         */
+        rowsFrom?: string;
     };
     [FEEDBACKAPPANSWERTYPE.PRIORITY_LIST]: QuestionAssetsBase & {
         limitPriority?: boolean;
