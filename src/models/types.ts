@@ -91,7 +91,16 @@ export type QuestionAssetsByType = {
         extraOptionText?: string;
         extraOptionPlaceholder?: string;
     };
-    [FEEDBACKAPPANSWERTYPE.MULTIPLECHOICE]: QuestionAssetsByType[FEEDBACKAPPANSWERTYPE.RADIO];
+    [FEEDBACKAPPANSWERTYPE.MULTIPLECHOICE]: QuestionAssetsByType[FEEDBACKAPPANSWERTYPE.RADIO] & {
+        /**
+         * DD-1095: "dropdown" shows the options as a searchable dropdown where
+         * several can be picked (for long lists). Missing or "checkboxes" is
+         * the usual checkbox list. The answer is the same in both.
+         */
+        display?: "checkboxes" | "dropdown";
+        /** Placeholder of the dropdown's search box. Default "Search...". */
+        searchPlaceholder?: string;
+    };
     [FEEDBACKAPPANSWERTYPE.SELECT]: QuestionAssetsBase;
     [FEEDBACKAPPANSWERTYPE.DATE]: QuestionAssetsBase;
     [FEEDBACKAPPANSWERTYPE.EMAIL]: QuestionAssetsBase & {
