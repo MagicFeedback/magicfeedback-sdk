@@ -1229,6 +1229,14 @@ export class Form {
 
         this.feedback.answers = baseAnswers;
         page.setAnswer(baseAnswers);
+        // DD-1097: what this page says now replaces what was saved for it.
+        if (this.savedAnswers) {
+            page.questions.forEach((q) => {
+                this.savedAnswers!.delete(q.ref);
+                this.savedAnswers!.delete(`extra-option-${q.ref}`);
+            });
+            baseAnswers.forEach((a) => this.savedAnswers!.set(a.key, a.value));
+        }
         return baseAnswers;
     }
 
@@ -1806,10 +1814,15 @@ export class Form {
             () => this.autoSend()
         );
 
+        // DD-1097: a reopened survey fills in what was saved further on.
+        if (this.savedAnswers) prefillPage(nextPage.elements, nextPage.questions, this.savedAnswers);
+
         form.innerHTML = "";
 
         nextPage.elements?.forEach((element) => form.appendChild(element));
         armGhostTapGuard(form);
+        // Prefilled options that auto-advance must not send the page by themselves.
+        if (this.savedAnswers) cancelAutoAdvance(form);
 
         this.history.enqueue(nextPage);
         this.syncBackButton();
@@ -2055,6 +2068,9 @@ export class Form {
     /** Questions with an answer on the pages of the history (the current one included). */
     private answeredCount(): number {
         const answered = new Set<string>();
+        this.savedAnswers?.forEach((value, key) => {
+            if (value?.length) answered.add(key);
+        });
         for (let i = 0; i < this.history.size(); i++) {
             (this.history.get(i)?.answers ?? []).forEach((a) => {
                 if (!a.key.startsWith("extra-option-") && a.value?.length) answered.add(a.key);
@@ -2074,10 +2090,11 @@ export class Form {
      * Rebuild the way the respondent went, from the first page (rendered and
      * in the history) through the saved answers: each page is rendered, filled
      * and added to the history as if sent, so Back shows it with its answers.
-     * It stops on the first page left to answer: the furthest page with a saved
-     * answer when one of its required questions is still empty, otherwise the
-     * one after it. A survey changed since keeps the answers that still match;
-     * it never ends the survey by itself. Follow ups are not asked again.
+     * It stops on the first page left to answer: one with a required question
+     * still empty, or with questions and no saved answer. A survey changed
+     * since keeps the answers that still match; it never ends the survey by
+     * itself. Answers saved for pages further on are filled in when those
+     * pages come. Follow ups are not asked again.
      * @private
      */
     private replaySavedPages(questionContainer: HTMLElement) {
@@ -2085,22 +2102,20 @@ export class Form {
         const first = this.history.back();
         if (!saved || !first) return;
 
-        const pending = new Set(saved.keys());
         let page: PageNode = first;
         prefillPage(page.elements, page.questions, saved);
 
         for (;;) {
             const answers = answersFor(page.questions, saved);
             page.setAnswer(answers);
-            answers.forEach((a) => pending.delete(a.key));
 
-            // Keys of questions this survey still has, not placed yet.
-            const ahead = [...pending].some((key) =>
-                this.formData?.questions.some((q) => key === q.ref || key === `extra-option-${q.ref}`));
-            // A required question left empty (saved on this page, or added to
-            // the survey since): this is the page to answer.
+            // The first page left to answer: a required question still empty
+            // (saved on this page, or added to the survey since), or a page
+            // with questions and no saved answer. Stopping early costs one
+            // Next: the pages after it are filled in as they come.
             if (this.missesRequired(page, saved)) break;
-            if (!ahead && answers.length === 0) break;
+            const answerable = page.questions.some((q) => q.type !== FEEDBACKAPPANSWERTYPE.INFO_PAGE);
+            if (answerable && answers.length === 0) break;
 
             const next = this.nextShownPage(page, answers).page;
             if (!next) break;
@@ -2115,11 +2130,6 @@ export class Form {
             prefillPage(next.elements, next.questions, saved);
             this.history.enqueue(next);
             page = next;
-            if (!ahead) {
-                // The page after the last answered one: the first left to answer.
-                page.setAnswer(answersFor(page.questions, saved));
-                break;
-            }
         }
 
         if (page !== first) {
@@ -2139,7 +2149,8 @@ export class Form {
             total: refs.length,
             questionNumber: firstShown ? refs.indexOf(firstShown.ref) + 1 : this.answeredCount() + 1,
         };
-        this.savedAnswers = null;
+        // Kept: the pages after this one are filled in as the respondent
+        // goes on (renderNextQuestion), and each sent page updates it.
     }
 
     /**

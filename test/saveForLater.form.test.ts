@@ -146,6 +146,26 @@ describe("save for later", () => {
         expect(shownRefs()).toEqual(["q1"]);
     });
 
+    test("stops at the first page with no saved answer; later saved answers fill in on Next", async () => {
+        // q2 left blank (optional), q4 answered before going back: a stale key further on.
+        savedSpy.mockResolvedValue({
+            resumable: true, sessionId: "session-9",
+            answers: [{key: "q1", value: ["a"]}, {key: "q4", value: ["later"]}],
+        } as never);
+        localStorage.setItem("magicfeedback-resume-app-id", JSON.stringify({sessionId: "session-9"}));
+        const form = setupForm();
+        await (form as any).loadSavedSession();
+        await (form as any).generateForm("open");
+        expect(shownRefs()).toEqual(["q2"]);
+
+        await form.send();
+        expect(shownRefs()).toEqual(["q3"]);
+        input("q3", "a").click();
+        await form.send();
+        expect(shownRefs()).toEqual(["q4"]);
+        expect(input("q4").value).toBe("later");
+    });
+
     test("a campaign link asks by campaign session without a session id", async () => {
         const form = setupForm({saveForLater: true}, {saveForLater: true}, "");
         await (form as any).loadSavedSession();
