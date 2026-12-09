@@ -6,6 +6,10 @@ We recommend keeping your SDK up-to-date to benefit from the latest features, bu
 
 Please refer to the specific version number for detailed information.
 
+## [Unreleased]
+- **New (conditions on one question of a screen, DD-1094, Dawn Capital):** a route with `typeCondition: "QUESTION"` shows (`ALLOW`) or skips (`NEXT`) only the question in its `targetQuestionRef`, with the same operators and AND logic as a page's `PRECONDITIONAL` rules, against earlier answers. A hidden question is not rendered, is not required and sends no answer; a screen with every question hidden is skipped. Page rules apply first and ignore question rules. Going back and changing the answer shows or hides the question again. SDKs before this version ignore QUESTION rules and always show the question.
+- **Tests:** `test/questionConditions.test.ts`.
+
 ## 🚀 [2.2.50] - 2026-12-09
 - **Release fix:** 2.2.49 on npm was packed from an old `dist` and is missing the searchable multi-select dropdown (DD-1095) listed below; `rowsFrom` (DD-1094) is in it. 2.2.50 ships both. Publishing now always builds first (`prepublishOnly: npm run build`).
 
