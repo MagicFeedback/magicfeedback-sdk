@@ -1,9 +1,9 @@
-import {agentFormOptions, FEEDBACKAPPANSWERTYPE, FollowUpPreviousAnswer, FollowUpUpcomingQuestion, generateFormOptions, MaxDiffSet, NativeAnswer, NativeFeedback, NativeQuestion, PreviewPageInput} from "./types";
+import {agentFormOptions, FEEDBACKAPPANSWERTYPE, FollowUpPreviousAnswer, FollowUpUpcomingQuestion, generateFormOptions, MaxDiffSet, NativeAnswer, NativeFeedback, NativeQuestion, PreviewPageInput, ResumedSurvey, SaveForLaterResult} from "./types";
 import {AgentForm} from "./agentForm";
 
 import {Config} from "./config";
 import {Log} from "../utils/log";
-import {getFollowUpQuestion, getForm, getSessionForm, sendFeedback, validateEmail} from "../services/request.service";
+import {getFollowUpQuestion, getForm, getSavedSession, getSessionForm, sendFeedback, validateEmail} from "../services/request.service";
 import {FormData} from "./formData";
 import {renderActions, renderQuestions, renderStartMessage, renderSuccess} from "../services/questions.service";
 import {awaitUploadReady, getUploadValues} from "../render/uploadHelpers";
@@ -22,6 +22,12 @@ import {focusFirstTextQuestion} from "../utils/autofocus";
 import {answeredInput, autoAdvanceRequested, cancelAutoAdvance} from "../utils/autoAdvance";
 import {SubmitError} from "../services/submitErrors";
 import {routeValuesFor} from "../utils/booleanAnswer";
+import {answersFor, prefillPage} from "../utils/prefill";
+
+/** DD-1097: metadata key on every row of a survey with "Save for later" on. */
+export const SAVE_FOR_LATER_METADATA = "save-for-later";
+/** DD-1097: link parameter that reopens a saved session. */
+export const RESUME_PARAM = "resume";
 
 /**
  * Questions left out of a follow up's previous answers: nothing the respondent
@@ -116,6 +122,11 @@ export class Form {
     private readonly followUpPrefetches = new Map<string, FollowUpPrefetch>();
     private readonly followUpLatestAnswer = new Map<string, string>();
     private readonly followUpPrefetchTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+    // DD-1097: saved answers to reopen the survey with (latest per key), and
+    // what was reopened, for onLoadedEvent.
+    private savedAnswers: Map<string, string[]> | null = null;
+    private resumed: ResumedSurvey | null = null;
 
     /**
      *
@@ -277,6 +288,13 @@ export class Form {
 
             if (this.formOptionsConfig.getMetaData) this.getMetaData();
 
+            // DD-1097: every row of the session says it can be resumed, and a
+            // saved session of this survey is reopened where it was left.
+            if (this.saveForLaterOn()) {
+                this.feedback.metadata.push({key: SAVE_FOR_LATER_METADATA, value: ["on"]});
+                await this.loadSavedSession();
+            }
+
             // If this.formData.product.originAllowed exists, check if the current domain is in the list
             // EJ originAllowed :["*", "survey.99thstudio.com"]
             // "*" means that: all domains from deepdots.com are allowed
@@ -289,7 +307,8 @@ export class Form {
                 if (!allowed) throw new Error(`Domain not allowed`);
             } */
 
-            this.formData.style?.startMessage ?
+            // A reopened survey goes straight back to its questions.
+            this.formData.style?.startMessage && !this.savedAnswers ?
                 await this.generateWelcomeMessage(this.formData.style.startMessage) :
                 this.generateForm("open");
 
@@ -518,8 +537,16 @@ export class Form {
             this.history.enqueue(page);
             // Add the form to the specified container
             container.appendChild(form);
+
+            // DD-1097: a saved survey walks its answered pages again and opens
+            // on the first one left to answer.
+            if (this.savedAnswers) this.replaySavedPages(questionContainer);
+            const current = this.history.back() ?? page;
+
             // Update the progress
-            this.progress = this.total - this.graph.findMaxDepth(page)
+            this.progress = this.total - this.graph.findMaxDepth(current)
+            // The Welcome back banner names the question the header shows.
+            if (this.resumed) this.resumed.questionNumber = this.progress + 1;
 
             // Submit button
             if (this.formOptionsConfig.addButton) {
@@ -549,7 +576,7 @@ export class Form {
 
             // A Quick answer link sends this page straight away: it stays hidden
             // so the visitor lands on the next one instead of seeing it flash.
-            const autoAdvancing = this.autoAdvanceFromUrl(questionContainer, page);
+            const autoAdvancing = !this.resumed && this.autoAdvanceFromUrl(questionContainer, page);
             if (autoAdvancing) questionContainer.style.visibility = "hidden";
 
             // Send the data to manage loadings and progress
@@ -561,7 +588,9 @@ export class Form {
                     total: this.total,
                     formData: this.formData,
                     lang: this.lang(),
-                    formOptionsConfig: this.formOptionsConfig
+                    formOptionsConfig: this.formOptionsConfig,
+                    // DD-1097: set when a saved survey was reopened.
+                    ...(this.resumed ? {resumed: this.resumed} : {}),
                 });
             }
             if (autoAdvancing) {
@@ -918,6 +947,7 @@ export class Form {
             if (!response) throw new SubmitError("SEND_FAILED", "No response");
 
             this.id = response;
+            this.rememberSession();
             await this.processNextQuestion(questionContainer);
         } catch (error) {
             // Handle error in beforeSubmitEvent, send(), or afterSubmitEvent
@@ -1201,6 +1231,14 @@ export class Form {
 
         this.feedback.answers = baseAnswers;
         page.setAnswer(baseAnswers);
+        // DD-1097: what this page says now replaces what was saved for it.
+        if (this.savedAnswers) {
+            page.questions.forEach((q) => {
+                this.savedAnswers!.delete(q.ref);
+                this.savedAnswers!.delete(`extra-option-${q.ref}`);
+            });
+            baseAnswers.forEach((a) => this.savedAnswers!.set(a.key, a.value));
+        }
         return baseAnswers;
     }
 
@@ -1257,6 +1295,8 @@ export class Form {
 
     public async finish() {
         this.completed = true;
+        // DD-1097: a submitted survey is not reopened.
+        this.forgetSession();
         this.timeToCompleted = Date.now() - this.timeToCompleted;
         this.feedback.metadata.push({key: "time-to-complete", value: [this.timeToCompleted.toString()]});
         const endScreen = this.endScreen();
@@ -1759,30 +1799,12 @@ export class Form {
             : [...(routingNode.answers ?? []), ...this.feedback.answers];
 
         // Get next page from the graph
-        let nextPage = this.graph.getNextPage(routingNode, routingAnswers);
+        const next = this.nextShownPage(routingNode, routingAnswers);
+        const nextPage = next.page;
 
         if (!nextPage) {
-            this.endScreenId = this.graph.getEndScreenId(routingNode, routingAnswers);
+            this.endScreenId = next.endScreenId;
             this.finish();
-            return;
-        }
-
-        // A page whose preconditions are not met is skipped, routing on from it
-        if (this.skipsByPreconditions(nextPage)) {
-            this.feedback.answers = [];
-            await this.renderNextQuestion(form, nextPage);
-            return;
-        }
-
-        // Questions hidden by earlier answers (DD-1094): a matrix whose rows
-        // come from another question, and a question with its own "show only
-        // if" rule. A hidden question is not required and sends no answer.
-        // With none left the page is skipped too.
-        nextPage.questions = shownQuestions(nextPage.allQuestions, (ref) => this.latestAnswer(ref))
-            .filter((question) => !this.hidesQuestion(nextPage!, question));
-        if (nextPage.questions.length === 0) {
-            this.feedback.answers = [];
-            await this.renderNextQuestion(form, nextPage);
             return;
         }
 
@@ -1794,10 +1816,15 @@ export class Form {
             () => this.autoSend()
         );
 
+        // DD-1097: a reopened survey fills in what was saved further on.
+        if (this.savedAnswers) prefillPage(nextPage.elements, nextPage.questions, this.savedAnswers);
+
         form.innerHTML = "";
 
         nextPage.elements?.forEach((element) => form.appendChild(element));
         armGhostTapGuard(form);
+        // Prefilled options that auto-advance must not send the page by themselves.
+        if (this.savedAnswers) cancelAutoAdvance(form);
 
         this.history.enqueue(nextPage);
         this.syncBackButton();
@@ -1818,6 +1845,36 @@ export class Form {
         this.autofocusAfterRender("navigation");
     }
 
+
+    /**
+     * The next page to show after `from`, answered with `answers`, and its
+     * questions set (`questions`): pages whose preconditions are not met, or
+     * whose questions are all hidden, are skipped, routing on from them with
+     * no answers. No page: the survey ends, on `endScreenId` (DD-29).
+     *
+     * Questions hidden by earlier answers (DD-1094): a matrix whose rows come
+     * from another question, and a question with its own "show only if" rule.
+     * A hidden question is not required and sends no answer.
+     * @private
+     */
+    private nextShownPage(from: PageNode, answers: NativeAnswer[]): {page: PageNode | null; endScreenId?: string} {
+        let node = from;
+        let routing = answers;
+        // A survey has a finite number of pages; the guard stops a route loop.
+        for (let steps = 0; steps <= (this.formData?.pages?.length ?? 0) + 1; steps++) {
+            const next = this.graph.getNextPage(node, routing);
+            if (!next) return {page: null, endScreenId: this.graph.getEndScreenId(node, routing)};
+
+            if (!this.skipsByPreconditions(next)) {
+                next.questions = shownQuestions(next.allQuestions, (ref) => this.latestAnswer(ref))
+                    .filter((question) => !this.hidesQuestion(next, question));
+                if (next.questions.length > 0) return {page: next};
+            }
+            node = next;
+            routing = [];
+        }
+        return {page: null};
+    }
 
     /**
      * Whether `page` has to be skipped because of its PRECONDITIONAL routes:
@@ -1916,6 +1973,232 @@ export class Form {
         }
 
         return hasAllowRoutes ? !allAllowMet : false;
+    }
+
+    // ===============================================
+    // DD-1097: Save for later
+    // ===============================================
+
+    /**
+     * Whether this survey offers "Save for later": the host asks for it (the
+     * hosted survey link; popups never do) and the survey has it on. Never for
+     * dynamic (AI) surveys or previews.
+     * @public
+     */
+    public saveForLaterOn(): boolean {
+        return this.formOptionsConfig.saveForLater === true &&
+            this.formData?.style?.saveForLater === true &&
+            this.formData?.mode !== "AGENT" &&
+            !this.agentForm;
+    }
+
+    /** Where this browser keeps the session to reopen, per survey (or campaign link). */
+    private resumeStorageKey(): string {
+        return `magicfeedback-resume-${this.appId}`;
+    }
+
+    /** The session to reopen: `?resume=` on the link, else the one this browser kept. */
+    private sessionToResume(): string | undefined {
+        try {
+            const fromLink = new URLSearchParams(window.location.search).get(RESUME_PARAM);
+            if (fromLink) return fromLink;
+        } catch (_) {
+            // no window (tests)
+        }
+        try {
+            const kept = localStorage.getItem(this.resumeStorageKey());
+            if (kept) return JSON.parse(kept)?.sessionId || undefined;
+        } catch (_) {
+            // Safari private mode, partitioned iframes
+        }
+        return undefined;
+    }
+
+    /** Keep the session in this browser, so opening the survey again resumes it. */
+    private rememberSession() {
+        if (!this.saveForLaterOn() || !this.id || this.config.get<boolean>("dryRun")) return;
+        try {
+            localStorage.setItem(this.resumeStorageKey(), JSON.stringify({sessionId: this.id, savedAt: new Date().toISOString()}));
+        } catch (e) {
+            this.log.log("Could not keep the session to resume", e);
+        }
+    }
+
+    private forgetSession() {
+        try {
+            localStorage.removeItem(this.resumeStorageKey());
+        } catch (_) {
+            // nothing kept
+        }
+    }
+
+    /**
+     * Ask the API for the saved answers of the session to reopen. A campaign
+     * link (one per contact) needs no session id: the API finds its latest.
+     * Anything not resumable (expired, submitted, unknown) starts fresh.
+     * @private
+     */
+    private async loadSavedSession() {
+        if (this.config.get<boolean>("dryRun")) return;
+        const sessionId = this.sessionToResume();
+        const campaign = this.publicKey === "";
+        if (!sessionId && !campaign) return;
+
+        const saved = await getSavedSession(this.url, {
+            sessionId,
+            ...(campaign ? {campaignSession: this.appId} : {integration: this.appId, publicKey: this.publicKey}),
+        }, this.log);
+
+        if (!saved?.sessionId || !saved.answers?.length) {
+            if (sessionId) this.forgetSession();
+            return;
+        }
+        this.id = saved.sessionId;
+        this.savedAnswers = new Map(saved.answers.map((a) => [a.key, a.value]));
+        this.rememberSession();
+    }
+
+    /** Questions that take an answer, once per ref (a MAX_DIFF is served on several pages). */
+    private answerableRefs(): string[] {
+        const refs = new Set<string>();
+        (this.formData?.questions ?? []).forEach((q) => {
+            if (q.type !== FEEDBACKAPPANSWERTYPE.INFO_PAGE) refs.add(q.ref);
+        });
+        return [...refs];
+    }
+
+    /**
+     * Questions with an answer on the pages of the history (the current one
+     * included). A saved answer of a page off the path taken (the respondent
+     * went back and changed a routing answer) is not counted.
+     */
+    private answeredCount(): number {
+        const answered = new Set<string>();
+        for (let i = 0; i < this.history.size(); i++) {
+            const page = this.history.get(i);
+            (page?.answers ?? []).forEach((a) => {
+                if (!a.key.startsWith("extra-option-") && a.value?.length) answered.add(a.key);
+            });
+            (page?.questions ?? []).forEach((q) => {
+                if (this.savedAnswers?.get(q.ref)?.length) answered.add(q.ref);
+            });
+        }
+        return this.answerableRefs().filter((ref) => answered.has(ref)).length;
+    }
+
+    /** Whether a required question of `page` has no saved answer. */
+    private missesRequired(page: PageNode, saved: Map<string, string[]>): boolean {
+        return page.questions.some((q) => q.require &&
+            ![FEEDBACKAPPANSWERTYPE.CONSENT, FEEDBACKAPPANSWERTYPE.INFO_PAGE].includes(q.type as FEEDBACKAPPANSWERTYPE) &&
+            !saved.get(q.ref)?.length);
+    }
+
+    /**
+     * Rebuild the way the respondent went, from the first page (rendered and
+     * in the history) through the saved answers: each page is rendered, filled
+     * and added to the history as if sent, so Back shows it with its answers.
+     * It stops on the first page left to answer: one with a required question
+     * still empty, or with questions and no saved answer. A survey changed
+     * since keeps the answers that still match; it never ends the survey by
+     * itself. Answers saved for pages further on are filled in when those
+     * pages come. Follow ups are not asked again.
+     * @private
+     */
+    private replaySavedPages(questionContainer: HTMLElement) {
+        const saved = this.savedAnswers;
+        const first = this.history.back();
+        if (!saved || !first) return;
+
+        let page: PageNode = first;
+        prefillPage(page.elements, page.questions, saved);
+
+        for (;;) {
+            const answers = answersFor(page.questions, saved);
+            page.setAnswer(answers);
+
+            // The first page left to answer: a required question still empty
+            // (saved on this page, or added to the survey since), or a page
+            // with questions and no saved answer. Stopping early costs one
+            // Next: the pages after it are filled in as they come.
+            if (this.missesRequired(page, saved)) break;
+            const answerable = page.questions.some((q) => q.type !== FEEDBACKAPPANSWERTYPE.INFO_PAGE);
+            if (answerable && answers.length === 0) break;
+
+            const next = this.nextShownPage(page, answers).page;
+            if (!next) break;
+
+            next.elements = renderQuestions(
+                next.questions,
+                this.formOptionsConfig.questionFormat,
+                this.lang(),
+                this.formData?.product,
+                () => this.autoSend()
+            );
+            prefillPage(next.elements, next.questions, saved);
+            this.history.enqueue(next);
+            page = next;
+        }
+
+        if (page !== first) {
+            questionContainer.innerHTML = "";
+            page.elements.forEach((element) => questionContainer.appendChild(element));
+            armGhostTapGuard(questionContainer);
+            this.syncBackButton();
+        }
+        // Filling ticks options that auto-advance: never on the way back in.
+        cancelAutoAdvance(questionContainer);
+
+        this.resumed = {
+            sessionId: this.id,
+            answered: this.answeredCount(),
+            total: this.answerableRefs().length,
+            // Set by generateForm from the progress, as the header counts.
+            questionNumber: 1,
+        };
+        // Kept: the pages after this one are filled in as the respondent
+        // goes on (renderNextQuestion), and each sent page updates it.
+    }
+
+    /**
+     * "Save for later" (DD-1097): store what is on the current page, even with
+     * required questions empty, and keep the session in this browser. The page
+     * stays as it is: Next still works, and the host shows its Saved screen.
+     * Returns how much is answered and the link that reopens the survey here
+     * (on another device too). Throws a SubmitError when it could not save.
+     * @public
+     */
+    public async saveForLater(): Promise<SaveForLaterResult> {
+        if (!this.saveForLaterOn()) throw new SubmitError("SEND_FAILED", "Save for later is off");
+        if (this.completed) throw new SubmitError("SEND_FAILED", "Already submitted");
+
+        const questionContainer = document.getElementById("magicfeedback-questions-" + this.appId) as HTMLElement;
+        cancelAutoAdvance(questionContainer);
+        await awaitUploadReady(questionContainer);
+
+        // The answers on screen, without the required check.
+        this.answer();
+        if (this.invalidEmail) throw new SubmitError("INVALID_EMAIL", "Invalid email");
+
+        const response = await this.pushAnswers(false);
+        if (!response) throw new SubmitError("SEND_FAILED", "No response");
+        this.id = response;
+        this.rememberSession();
+
+        let resumeUrl = "";
+        try {
+            const url = new URL(window.location.href);
+            url.searchParams.set(RESUME_PARAM, this.id);
+            resumeUrl = url.toString();
+        } catch (_) {
+            // no window (tests)
+        }
+
+        return {
+            sessionId: this.id,
+            answered: this.answeredCount(),
+            total: this.answerableRefs().length,
+            resumeUrl,
+        };
     }
 
     /** Latest answer to `key` in the history, current page included. */
