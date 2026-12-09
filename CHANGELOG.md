@@ -6,7 +6,7 @@ We recommend keeping your SDK up-to-date to benefit from the latest features, bu
 
 Please refer to the specific version number for detailed information.
 
-## [Unreleased]
+## 🚀 [2.2.49] - 2026-12-09
 - **New (matrix rows from an earlier answer, DD-1094, Dawn Capital):** a matrix with `assets.rowsFrom` (the ref of an earlier question) only shows the rows picked in that question: the intersection of its own rows (`options`) and that answer, compared without case or surrounding spaces. Translated rows (`optionLabels`) are filtered by the same positions. With no row left, or no answer to that question, the matrix is not shown: it is not required and sends no answer, and a screen left with no question is skipped. Going back and changing the source answer filters again. A required filtered matrix only asks for the rows it shows. `previewQuestion` / `previewPage` show every row; dynamic (AGENT) surveys are unchanged. New `PageNode.allQuestions` keeps the page's full list; `PageNode.questions` is what is shown.
 - **Feature (searchable multi-select, DD-1095, Dawn Capital):** a Multiple choice question with `assets.display = "dropdown"` shows its options as a searchable dropdown where several can be picked: chips in the field, type to filter (case and accent blind), arrow keys / Enter / Space / Backspace / Esc, a full-height sheet on phones. Max answers, exclusive answers, "Other" and random order work as in the checkbox list. The answer is held by the same hidden checkboxes (name, value, classes), so answers, Back, conditions and analytics don't change. Optional `assets.searchPlaceholder`. New strings `multiSelect.*` in every survey language. Without `display` nothing changes.
 - **Tests:** `test/matrixRowsFrom.test.ts`, `test/renderChoiceDropdown.test.ts`.
