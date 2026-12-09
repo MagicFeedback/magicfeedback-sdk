@@ -168,3 +168,47 @@ export async function getFollowUpQuestion(url: string, body: any, log: Log): Pro
         return '';
     }
 }
+
+/** What GET /sdk/feedback/resume answers (DD-1097). */
+export type SavedSession = {
+    resumable: boolean;
+    reason?: string;
+    sessionId?: string;
+    savedAt?: string;
+    answers?: {key: string; value: string[]}[];
+};
+
+/**
+ * DD-1097: the answers a saved survey session holds, to continue it. Never
+ * throws: anything but a resumable answer (an older API, an error, nothing
+ * saved) is null and the survey starts fresh.
+ */
+export async function getSavedSession(
+    url: string,
+    params: {integration?: string; publicKey?: string; sessionId?: string; campaignSession?: string},
+    log: Log,
+): Promise<SavedSession | null> {
+    try {
+        const query = Object.entries(params)
+            .filter(([, value]) => typeof value === "string" && value !== "")
+            .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value as string)}`)
+            .join("&");
+        const response = await fetch(`${url}${endpoints.sdk.resume}?${query}`, {
+            method: "GET",
+            headers: header,
+        });
+        if (!response.ok) {
+            log.log(`No saved answers to resume (${response.status})`);
+            return null;
+        }
+        const json = await response.json();
+        if (!json?.resumable || !json.sessionId) {
+            log.log(`No saved answers to resume (${json?.reason ?? "none"})`);
+            return null;
+        }
+        return json as SavedSession;
+    } catch (e) {
+        log.err(e);
+        return null;
+    }
+}

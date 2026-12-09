@@ -395,6 +395,35 @@ export type generateFormOptions = {
      * `dark` block (same keys as the Style) is used first.
      */
     mode?: "light" | "dark" | "auto";
+    /**
+     * DD-1097: the host offers "Save for later" (hosted survey link only;
+     * popups never pass it). Used only when the survey's Style has
+     * `saveForLater` on. Then every page is stored as a saved session that the
+     * survey resumes: from `?resume=<session>` on the link, from this browser,
+     * or by itself on a campaign link. See `saveForLater()`.
+     */
+    saveForLater?: boolean;
+};
+
+/** What `saveForLater()` returns (DD-1097). */
+export type SaveForLaterResult = {
+    sessionId: string;
+    /** Questions with an answer so far. */
+    answered: number;
+    /** Questions in the survey (info pages left out). */
+    total: number;
+    /** The current link with `resume=<sessionId>`: opens the survey where it was left. */
+    resumeUrl: string;
+};
+
+/** Sent as `resumed` in onLoadedEvent when a saved survey was reopened (DD-1097). */
+export type ResumedSurvey = {
+    sessionId: string;
+    /** Questions with a saved answer. */
+    answered: number;
+    total: number;
+    /** 1-based number of the first question on the page it reopened on. */
+    questionNumber: number;
 };
 
 enum generateFormOptionsTag {
