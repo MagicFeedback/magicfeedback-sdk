@@ -545,6 +545,8 @@ export class Form {
 
             // Update the progress
             this.progress = this.total - this.graph.findMaxDepth(current)
+            // The Welcome back banner names the question the header shows.
+            if (this.resumed) this.resumed.questionNumber = this.progress + 1;
 
             // Submit button
             if (this.formOptionsConfig.addButton) {
@@ -2065,15 +2067,20 @@ export class Form {
         return [...refs];
     }
 
-    /** Questions with an answer on the pages of the history (the current one included). */
+    /**
+     * Questions with an answer on the pages of the history (the current one
+     * included). A saved answer of a page off the path taken (the respondent
+     * went back and changed a routing answer) is not counted.
+     */
     private answeredCount(): number {
         const answered = new Set<string>();
-        this.savedAnswers?.forEach((value, key) => {
-            if (value?.length) answered.add(key);
-        });
         for (let i = 0; i < this.history.size(); i++) {
-            (this.history.get(i)?.answers ?? []).forEach((a) => {
+            const page = this.history.get(i);
+            (page?.answers ?? []).forEach((a) => {
                 if (!a.key.startsWith("extra-option-") && a.value?.length) answered.add(a.key);
+            });
+            (page?.questions ?? []).forEach((q) => {
+                if (this.savedAnswers?.get(q.ref)?.length) answered.add(q.ref);
             });
         }
         return this.answerableRefs().filter((ref) => answered.has(ref)).length;
@@ -2141,13 +2148,12 @@ export class Form {
         // Filling ticks options that auto-advance: never on the way back in.
         cancelAutoAdvance(questionContainer);
 
-        const refs = this.answerableRefs();
-        const firstShown = page.questions.find((q) => refs.includes(q.ref));
         this.resumed = {
             sessionId: this.id,
             answered: this.answeredCount(),
-            total: refs.length,
-            questionNumber: firstShown ? refs.indexOf(firstShown.ref) + 1 : this.answeredCount() + 1,
+            total: this.answerableRefs().length,
+            // Set by generateForm from the progress, as the header counts.
+            questionNumber: 1,
         };
         // Kept: the pages after this one are filled in as the respondent
         // goes on (renderNextQuestion), and each sent page updates it.

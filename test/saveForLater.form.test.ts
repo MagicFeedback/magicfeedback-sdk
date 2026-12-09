@@ -153,10 +153,13 @@ describe("save for later", () => {
             answers: [{key: "q1", value: ["a"]}, {key: "q4", value: ["later"]}],
         } as never);
         localStorage.setItem("magicfeedback-resume-app-id", JSON.stringify({sessionId: "session-9"}));
-        const form = setupForm();
+        const loaded: any[] = [];
+        const form = setupForm({saveForLater: true, onLoadedEvent: (r: any) => loaded.push(r)});
         await (form as any).loadSavedSession();
         await (form as any).generateForm("open");
         expect(shownRefs()).toEqual(["q2"]);
+        // q4 is past the page it reopened on: not counted yet.
+        expect(loaded[0].resumed).toMatchObject({answered: 1, questionNumber: loaded[0].progress + 1});
 
         await form.send();
         expect(shownRefs()).toEqual(["q3"]);

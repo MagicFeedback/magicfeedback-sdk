@@ -422,7 +422,7 @@ export type ResumedSurvey = {
     /** Questions with a saved answer. */
     answered: number;
     total: number;
-    /** 1-based number of the first question on the page it reopened on. */
+    /** The question the survey reopened on, as the progress counts it (progress + 1). */
     questionNumber: number;
 };
 
