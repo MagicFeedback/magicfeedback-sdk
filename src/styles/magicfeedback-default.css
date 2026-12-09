@@ -702,6 +702,330 @@
 }
 
 /* ========================================
+   MULTIPLE CHOICE AS SEARCHABLE DROPDOWN (DD-1095)
+   ======================================== */
+.magicfeedback-multiselect {
+    position: relative;
+    display: block;
+    width: 100%;
+}
+
+.magicfeedback-multiselect svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex-shrink: 0;
+}
+
+.magicfeedback-multiselect-field {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+    padding: var(--mf-space-xs) 40px var(--mf-space-xs) var(--mf-space-sm);
+    border: 1.5px solid var(--mf-border);
+    border-radius: var(--mf-radius-md);
+    background-color: var(--mf-bg-secondary);
+    cursor: text;
+    transition: var(--mf-transition-fast);
+}
+
+.magicfeedback-multiselect-field:hover {
+    border-color: var(--mf-primary);
+}
+
+.magicfeedback-multiselect.is-open .magicfeedback-multiselect-field,
+.magicfeedback-multiselect-field:focus-within {
+    border-color: var(--mf-primary);
+    box-shadow: 0 0 0 3px var(--mf-primary-border);
+}
+
+.magicfeedback-multiselect-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--mf-space-xs);
+    flex: 1;
+    min-width: 0;
+}
+
+.magicfeedback-multiselect-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    max-width: 100%;
+    padding: 2px 2px 2px var(--mf-space-sm);
+    border-radius: var(--mf-radius-sm);
+    background-color: var(--mf-primary-light);
+    color: var(--mf-text-primary);
+    font-size: var(--mf-font-size-sm);
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.magicfeedback-multiselect-chip > span {
+    overflow-wrap: anywhere;
+}
+
+:where(.magicfeedback-container, .magicfeedback-preview, .magicfeedback-modal-backdrop) button.magicfeedback-multiselect-chip-remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+:where(.magicfeedback-container, .magicfeedback-preview, .magicfeedback-modal-backdrop) button.magicfeedback-multiselect-chip-remove:hover {
+    background-color: var(--mf-primary-border);
+}
+
+:where(.magicfeedback-container, .magicfeedback-preview, .magicfeedback-modal-backdrop) input.magicfeedback-multiselect-search {
+    flex: 1 1 120px;
+    width: auto;
+    min-width: 80px;
+    min-height: 34px;
+    margin: 0;
+    padding: 0 var(--mf-space-xs);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    outline: none;
+    color: var(--mf-text-primary);
+    /* 16px keeps iOS from zooming in on focus */
+    font-size: 16px;
+}
+
+.magicfeedback-multiselect-chevron {
+    position: absolute;
+    right: var(--mf-space-md);
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    color: var(--mf-text-secondary);
+    pointer-events: none;
+}
+
+.magicfeedback-multiselect-popup {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--mf-border);
+    border-radius: var(--mf-radius-md);
+    background-color: var(--mf-bg-secondary);
+    box-shadow: var(--mf-shadow-lg);
+}
+
+.magicfeedback-multiselect-popup[hidden] {
+    display: none;
+}
+
+.magicfeedback-multiselect-sheet-head,
+.magicfeedback-multiselect-summary,
+.magicfeedback-multiselect-done {
+    display: none;
+}
+
+.magicfeedback-multiselect-list {
+    max-height: 264px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--mf-space-xs);
+}
+
+.magicfeedback-multiselect-option {
+    display: flex;
+    align-items: center;
+    gap: var(--mf-space-sm);
+    min-height: 44px;
+    padding: 0 var(--mf-space-sm);
+    border-radius: var(--mf-radius-sm);
+    color: var(--mf-text-primary);
+    font-size: var(--mf-font-size-base);
+    text-align: start;
+    cursor: pointer;
+}
+
+.magicfeedback-multiselect-option.is-active {
+    background-color: var(--mf-bg-hover);
+}
+
+.magicfeedback-multiselect-option.is-disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.magicfeedback-multiselect-tick {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border: 2px solid var(--mf-text-secondary);
+    border-radius: 4px;
+    color: transparent;
+    flex-shrink: 0;
+}
+
+.magicfeedback-multiselect-tick svg {
+    width: 12px;
+    height: 12px;
+    stroke-width: 3;
+}
+
+.magicfeedback-multiselect-option.is-checked .magicfeedback-multiselect-tick {
+    border-color: var(--mf-primary);
+    background-color: var(--mf-primary);
+    color: var(--mf-on-primary);
+}
+
+.magicfeedback-multiselect-label {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.magicfeedback-multiselect-label mark {
+    background-color: var(--mf-primary-light);
+    color: inherit;
+    border-radius: 2px;
+    font-weight: 700;
+}
+
+.magicfeedback-multiselect-empty {
+    padding: var(--mf-space-md);
+    color: var(--mf-text-secondary);
+    font-size: var(--mf-font-size-sm);
+}
+
+.magicfeedback-multiselect-foot {
+    display: flex;
+    align-items: center;
+    gap: var(--mf-space-sm);
+    padding: var(--mf-space-xs) var(--mf-space-sm);
+    border-top: 1px solid var(--mf-border);
+    color: var(--mf-text-secondary);
+    font-size: var(--mf-font-size-sm);
+}
+
+.magicfeedback-multiselect-count {
+    margin-inline-end: auto;
+}
+
+:where(.magicfeedback-container, .magicfeedback-preview, .magicfeedback-modal-backdrop) button.magicfeedback-multiselect-clear,
+:where(.magicfeedback-container, .magicfeedback-preview, .magicfeedback-modal-backdrop) button.magicfeedback-multiselect-done,
+:where(.magicfeedback-container, .magicfeedback-preview, .magicfeedback-modal-backdrop) button.magicfeedback-multiselect-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: auto;
+    min-width: 0;
+    min-height: 36px;
+    margin: 0;
+    padding: 0 var(--mf-space-sm);
+    border: 0;
+    border-radius: var(--mf-radius-sm);
+    background: transparent;
+    color: var(--mf-primary);
+    font-size: var(--mf-font-size-sm);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+/* Done only closes the phone sheet; on a desktop the list closes by itself. */
+.magicfeedback-multiselect:not(.is-sheet) button.magicfeedback-multiselect-done {
+    display: none;
+}
+
+.magicfeedback-multiselect-limit {
+    margin-top: var(--mf-space-xs);
+    color: var(--mf-warning);
+    font-size: var(--mf-font-size-sm);
+}
+
+.magicfeedback-multiselect > .magicfeedback-extra-option {
+    margin-top: var(--mf-space-sm);
+}
+
+/* Phone: the list opens as a full-height sheet with its own search box, so
+   the keyboard never covers it. */
+.magicfeedback-multiselect.is-sheet .magicfeedback-multiselect-popup {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483000;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding: max(var(--mf-space-md), env(safe-area-inset-top)) var(--mf-space-md) 0;
+}
+
+.magicfeedback-multiselect.is-sheet .magicfeedback-multiselect-sheet-head {
+    display: flex;
+    align-items: center;
+    gap: var(--mf-space-sm);
+}
+
+.magicfeedback-multiselect-sheet-search {
+    display: flex;
+    align-items: center;
+    gap: var(--mf-space-sm);
+    flex: 1;
+    min-height: 44px;
+    padding: 0 var(--mf-space-sm);
+    border: 1.5px solid var(--mf-border);
+    border-radius: var(--mf-radius-md);
+    color: var(--mf-text-secondary);
+}
+
+.magicfeedback-multiselect.is-sheet .magicfeedback-multiselect-summary {
+    display: block;
+    margin: var(--mf-space-sm) 0 0;
+    color: var(--mf-text-secondary);
+    font-size: var(--mf-font-size-sm);
+}
+
+.magicfeedback-multiselect.is-sheet .magicfeedback-multiselect-list {
+    flex: 1;
+    max-height: none;
+    padding: var(--mf-space-xs) 0;
+}
+
+.magicfeedback-multiselect.is-sheet .magicfeedback-multiselect-option {
+    min-height: 48px;
+    border-radius: 0;
+    border-bottom: 1px solid var(--mf-border);
+}
+
+.magicfeedback-multiselect.is-sheet .magicfeedback-multiselect-foot {
+    padding: var(--mf-space-sm) 0 max(var(--mf-space-md), env(safe-area-inset-bottom));
+}
+
+:where(.magicfeedback-container, .magicfeedback-preview, .magicfeedback-modal-backdrop) .magicfeedback-multiselect.is-sheet button.magicfeedback-multiselect-done {
+    min-height: 44px;
+    padding: 0 var(--mf-space-lg);
+    background-color: var(--mf-primary);
+    color: var(--mf-on-primary);
+}
+
+/* ========================================
    BOOLEAN OPTIONS
    ======================================== */
 .magicfeedback-boolean-container {

@@ -2,14 +2,10 @@ import {FEEDBACKAPPANSWERTYPE} from "../models/types";
 import {placeholder} from "../services/placeholder";
 import {QuestionRenderer} from "./types";
 import {autoAdvanceOn} from "../utils/autoAdvance";
+import {renderChoiceDropdown} from "./renderChoiceDropdown";
 
-export const renderChoice: QuestionRenderer = ({
-    question,
-    language,
-    urlParamValue,
-    randomPosition,
-    send
-}) => {
+export const renderChoice: QuestionRenderer = (ctx) => {
+    const {question, language, urlParamValue, randomPosition, send} = ctx;
     const {type, ref, value, defaultValue, assets} = question;
 
     const element = document.createElement("div");
@@ -37,6 +33,12 @@ export const renderChoice: QuestionRenderer = ({
 
     if (assets?.extraOption && extraOptionText && !opt.includes(extraOptionText)) {
         opt.push(extraOptionText);
+    }
+
+    // DD-1095: long multiple choice lists as a searchable dropdown. Same
+    // options, order and answer as the checkbox list below.
+    if (type === FEEDBACKAPPANSWERTYPE.MULTIPLECHOICE && assets?.display === "dropdown") {
+        return renderChoiceDropdown(ctx, opt, exclusiveAnswers);
     }
 
     opt.forEach((option, index) => {
