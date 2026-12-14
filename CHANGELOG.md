@@ -6,7 +6,7 @@ We recommend keeping your SDK up-to-date to benefit from the latest features, bu
 
 Please refer to the specific version number for detailed information.
 
-## 🚀 [Unreleased]
+## 🚀 [2.2.53] - 2026-12-14
 - **Fix (score link with a welcome message, DD-1188, Gjensidige):** a Quick answer link (`?<ref>=N&autoadvance=true`) on a survey with a welcome message now stores its score when the page opens, not only after "Start". Closing the page on the welcome message no longer loses the score. "Start" and the rest of the survey update that same response, as without a welcome message.
 - **Tests:** `test/urlAutoAdvance.form.test.ts`.
 
