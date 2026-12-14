@@ -308,9 +308,12 @@ export class Form {
             } */
 
             // A reopened survey goes straight back to its questions.
-            this.formData.style?.startMessage && !this.savedAnswers ?
-                await this.generateWelcomeMessage(this.formData.style.startMessage) :
+            if (this.formData.style?.startMessage && !this.savedAnswers) {
+                await this.sendUrlScoreBehindWelcome();
+                await this.generateWelcomeMessage(this.formData.style.startMessage);
+            } else {
                 this.generateForm("open");
+            }
 
         } catch (e) {
             this.log.err(e);
@@ -487,7 +490,7 @@ export class Form {
      * @private
      * @returns void
      */
-    private async generateForm(trigger: "open" | "navigation" = "open") {
+    private async generateForm(trigger: "open" | "navigation" = "open", behindWelcome = false) {
         try {
             if (!this.formData || !this.formData.pages || this.formData.pages.length === 0) {
                 throw new Error("No form data");
@@ -577,7 +580,7 @@ export class Form {
             // A Quick answer link sends this page straight away: it stays hidden
             // so the visitor lands on the next one instead of seeing it flash.
             const autoAdvancing = !this.resumed && this.autoAdvanceFromUrl(questionContainer, page);
-            if (autoAdvancing) questionContainer.style.visibility = "hidden";
+            if (autoAdvancing || behindWelcome) questionContainer.style.visibility = "hidden";
 
             // Send the data to manage loadings and progress
             if (this.formOptionsConfig.onLoadedEvent) {
@@ -597,6 +600,8 @@ export class Form {
                 await this.autoSend();
                 return;
             }
+            // Rendered out of sight only to be replaced by the welcome message.
+            if (behindWelcome) return;
             this.autofocusAfterRender(trigger);
         } catch (e) {
             this.log.err(e);
@@ -625,6 +630,21 @@ export class Form {
         if (!autoAdvanceRequested() || page.questions.length !== 1) return false;
 
         return !!answeredInput(questionContainer, page.questions[0].ref);
+    }
+
+    /**
+     * DD-1188: a Quick answer link (`?<ref>=N&autoadvance=true`) stores its
+     * score when the page opens, even when a welcome message comes first.
+     * The first page is sent out of sight and the welcome message replaces it.
+     * "Start" then resumes from the answered page, as a reopened survey does,
+     * so the later answers update this same response instead of a new one.
+     * @private
+     */
+    private async sendUrlScoreBehindWelcome() {
+        if (!autoAdvanceRequested()) return;
+        await this.generateForm("open", true);
+        this.history = new History<PageNode>();
+        if (this.id) this.savedAnswers = new Map(this.feedback.answers.map((a) => [a.key, a.value]));
     }
 
     /**

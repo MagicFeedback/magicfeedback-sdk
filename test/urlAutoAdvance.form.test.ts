@@ -139,18 +139,50 @@ describe("autoadvance query param", () => {
         expect(sendSpy).not.toHaveBeenCalled();
     });
 
-    test("with a welcome message it advances once Start is pressed", async () => {
+    test("with a welcome message the score is stored on open, before Start (DD-1188)", async () => {
         openWith("?q1=4&autoadvance=true");
         const form = setupForm([[star], [text]]);
+        await (form as any).sendUrlScoreBehindWelcome();
         await (form as any).generateWelcomeMessage("Welcome");
         await afterDelay();
-        expect(sendSpy).not.toHaveBeenCalled();
+
+        expect(sendSpy).toHaveBeenCalledTimes(1);
+        expect(sendSpy.mock.calls[0][1]).not.toHaveProperty("sessionId");
+        expect(document.querySelector("#magicfeedback-questions-app-id")).toBeNull();
 
         form.startForm();
         await afterDelay();
 
         expect(sendSpy).toHaveBeenCalledTimes(1);
         expect(shownRefs()).toEqual(["q2"]);
+    });
+
+    test("with a welcome message, Start then the rest update the same response (DD-1188)", async () => {
+        openWith("?q1=4&autoadvance=true");
+        const bodies: any[] = [];
+        sendSpy.mockImplementation(async (_url: any, body: any) => {
+            bodies.push({sessionId: body.sessionId, completed: body.completed,
+                answers: JSON.parse(JSON.stringify(body.feedback.answers))});
+            return "session-1";
+        });
+        const form = setupForm([[star], [text]]);
+        await (form as any).sendUrlScoreBehindWelcome();
+        await (form as any).generateWelcomeMessage("Welcome");
+        await afterDelay();
+        form.startForm();
+        await afterDelay();
+
+        const input = document.querySelector<HTMLInputElement>("#magicfeedback-questions-app-id .magicfeedback-input");
+        input!.value = "Muy bien";
+        await form.send();
+
+        // The score on open, then the answer and the end, all on one session.
+        expect(bodies[0].sessionId).toBeUndefined();
+        expect(bodies.slice(1).every((b) => b.sessionId === "session-1")).toBe(true);
+        expect(bodies.filter((b) => b.completed)).toHaveLength(1);
+        // Each send carries its page; the API files them under the same session.
+        expect(bodies[1].answers.map((a: any) => a.key)).toEqual(["q2"]);
+        expect(bodies[bodies.length - 1].completed).toBe(true);
     });
 
     test("going back to the first page does not send it again", async () => {
