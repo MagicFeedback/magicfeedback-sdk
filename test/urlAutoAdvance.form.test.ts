@@ -150,11 +150,15 @@ describe("autoadvance query param", () => {
         expect(sendSpy.mock.calls[0][1]).not.toHaveProperty("sessionId");
         expect(document.querySelector("#magicfeedback-questions-app-id")).toBeNull();
 
+        const loaded: any[] = [];
+        (form as any).formOptionsConfig.onLoadedEvent = async (e: any) => { loaded.push(e); };
         form.startForm();
         await afterDelay();
 
         expect(sendSpy).toHaveBeenCalledTimes(1);
         expect(shownRefs()).toEqual(["q2"]);
+        // Not a reopened survey: no "Welcome back" for the integration.
+        expect(loaded.some((e) => e.resumed)).toBe(false);
     });
 
     test("with a welcome message, Start then the rest update the same response (DD-1188)", async () => {
