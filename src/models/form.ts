@@ -127,6 +127,9 @@ export class Form {
     // what was reopened, for onLoadedEvent.
     private savedAnswers: Map<string, string[]> | null = null;
     private resumed: ResumedSurvey | null = null;
+    // DD-1188: the score of the link was sent before the welcome message; the
+    // walk back in is not a reopened survey, so no "Welcome back" is reported.
+    private urlScoreSent = false;
 
     /**
      *
@@ -593,7 +596,7 @@ export class Form {
                     lang: this.lang(),
                     formOptionsConfig: this.formOptionsConfig,
                     // DD-1097: set when a saved survey was reopened.
-                    ...(this.resumed ? {resumed: this.resumed} : {}),
+                    ...(this.resumed && !this.urlScoreSent ? {resumed: this.resumed} : {}),
                 });
             }
             if (autoAdvancing) {
@@ -644,7 +647,9 @@ export class Form {
         if (!autoAdvanceRequested()) return;
         await this.generateForm("open", true);
         this.history = new History<PageNode>();
-        if (this.id) this.savedAnswers = new Map(this.feedback.answers.map((a) => [a.key, a.value]));
+        if (!this.id) return;
+        this.urlScoreSent = true;
+        this.savedAnswers = new Map(this.feedback.answers.map((a) => [a.key, a.value]));
     }
 
     /**
