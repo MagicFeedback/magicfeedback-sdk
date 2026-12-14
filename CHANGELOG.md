@@ -6,7 +6,7 @@ We recommend keeping your SDK up-to-date to benefit from the latest features, bu
 
 Please refer to the specific version number for detailed information.
 
-## 🚀 [Unreleased]
+## 🚀 [2.2.54] - 2026-12-14
 - **Fix (DD-1188):** the score sent before the welcome message no longer makes `onLoadedEvent` report `resumed` when "Start" is pressed, so the survey does not show "Welcome back" for a first visit.
 
 ## 🚀 [2.2.53] - 2026-12-14
