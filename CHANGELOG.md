@@ -8,7 +8,8 @@ Please refer to the specific version number for detailed information.
 
 ## 🚀 [2.2.55] - 2026-12-14
 - **Style (DD-1106):** an iframe or `<video>` inside the HTML of an Info, welcome or thank-you page now fits the width of the screen (16:9 for iframes). No sanitizer change: the HTML was already rendered as written.
-- **Tests:** `test/infoPageVideo.test.ts`.
+- **New (piping, DD-1111):** a question's title and description can show an earlier answer with `{{ref}}` or `{{ref|fallback}}`, e.g. "You said you were {{q3}}, why?". Choice answers show the label in the survey language, several choices are joined with ", ". An unanswered or unknown ref shows the fallback, or nothing. Only answers from earlier pages count. Rendered as text, never HTML. See `src/models/piping.ts`.
+- **Tests:** `test/infoPageVideo.test.ts`, `test/piping.test.ts`.
 
 ## 🚀 [2.2.54] - 2026-12-14
 - **Fix (DD-1188):** the score sent before the welcome message no longer makes `onLoadedEvent` report `resumed` when "Start" is pressed, so the survey does not show "Welcome back" for a first visit.
