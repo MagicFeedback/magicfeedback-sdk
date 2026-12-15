@@ -6,6 +6,10 @@ We recommend keeping your SDK up-to-date to benefit from the latest features, bu
 
 Please refer to the specific version number for detailed information.
 
+## 🚀 [2.2.55] - 2026-12-14
+- **Style (DD-1106):** an iframe or `<video>` inside the HTML of an Info, welcome or thank-you page now fits the width of the screen (16:9 for iframes). No sanitizer change: the HTML was already rendered as written.
+- **Tests:** `test/infoPageVideo.test.ts`.
+
 ## 🚀 [2.2.54] - 2026-12-14
 - **Fix (DD-1188):** the score sent before the welcome message no longer makes `onLoadedEvent` report `resumed` when "Start" is pressed, so the survey does not show "Welcome back" for a first visit.
 
