@@ -2800,11 +2800,21 @@
     hyphens: auto;
 }
 
+.magicfeedback-slider-labels span:nth-child(1) {
+    text-align: start;
+}
+
 .magicfeedback-slider-labels span:nth-child(2) {
     text-align: center;
 }
 
+/* No middle label: no empty cell (and no extra row on narrow surveys) */
+.magicfeedback-slider-labels span:empty {
+    display: none;
+}
+
 .magicfeedback-slider-labels span:nth-child(3) {
+    grid-column: 3;
     text-align: right;
 }
 
