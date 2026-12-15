@@ -16,6 +16,7 @@ import {History} from "./History";
 import {PageNode} from "./pageNode";
 import {shownQuestions} from "./shownQuestions";
 import {t} from "../services/i18n";
+import {pipeQuestions, answerDisplayText} from "./piping";
 import {detectSurveyLang, toBaseAnswers} from "../services/surveyLang";
 import {armGhostTapGuard} from "../utils/ghostTapGuard";
 import {focusFirstTextQuestion} from "../utils/autofocus";
@@ -523,6 +524,9 @@ export class Form {
             if (!page) throw new Error("No page found");
 
             this.total = this.graph.findMaxDepth();
+
+            // DD-1111: nothing is answered yet, so tokens show their fallback.
+            page.questions = pipeQuestions(page.questions, (ref) => this.pipedAnswerText(ref));
 
             // Process questions and create in the form
             page.elements = renderQuestions(
@@ -1891,8 +1895,10 @@ export class Form {
             if (!next) return {page: null, endScreenId: this.graph.getEndScreenId(node, routing)};
 
             if (!this.skipsByPreconditions(next)) {
-                next.questions = shownQuestions(next.allQuestions, (ref) => this.latestAnswer(ref))
-                    .filter((question) => !this.hidesQuestion(next, question));
+                next.questions = pipeQuestions(
+                    shownQuestions(next.allQuestions, (ref) => this.latestAnswer(ref))
+                        .filter((question) => !this.hidesQuestion(next, question)),
+                    (ref) => this.pipedAnswerText(ref));
                 if (next.questions.length > 0) return {page: next};
             }
             node = next;
@@ -2224,6 +2230,12 @@ export class Form {
             total: this.answerableRefs().length,
             resumeUrl,
         };
+    }
+
+    /** Display text of the latest answer to `ref` for `{{ref}}` piping (DD-1111). */
+    private pipedAnswerText(ref: string): string | undefined {
+        const question = this.formData?.questions?.find((q) => q.ref === ref);
+        return answerDisplayText(question, this.latestAnswer(ref));
     }
 
     /** Latest answer to `key` in the history, current page included. */
