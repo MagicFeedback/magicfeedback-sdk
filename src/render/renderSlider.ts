@@ -75,6 +75,20 @@ function closeIcon(): SVGSVGElement {
 let sliderUid = 0;
 
 /**
+ * The "Optional" marker after the title of an optional SLIDER, as in the
+ * approved mockup. The title label is built by renderContainer, which calls
+ * this once per label; a label that already has the marker keeps one.
+ */
+export function addSliderOptionalMarker(label: HTMLElement, language: string): void {
+    if (label.querySelector(".magicfeedback-slider-optional")) return;
+
+    const optional = document.createElement("span");
+    optional.classList.add("magicfeedback-slider-optional");
+    optional.textContent = t(language, "slider.optional");
+    label.appendChild(optional);
+}
+
+/**
  * SLIDER: a numeric scale the respondent drags to a position.
  *
  * The handle is a role="slider" element, not an <input type="range">: a range
@@ -176,8 +190,8 @@ export const renderSlider: QuestionRenderer = ({question, language}) => {
         [`${id}-min`, `${id}-mid`, `${id}-max`, `${id}-hint`].join(" "),
     );
 
-    // Actions: "Clear answer" for an optional question once it is answered, and
-    // the "Optional" marker on an optional question.
+    // Actions: "Clear answer" for an optional question once it is answered.
+    // The "Optional" marker sits after the title (addSliderOptionalMarker).
     const actions = document.createElement("div");
     actions.classList.add("magicfeedback-slider-actions");
 
@@ -187,13 +201,6 @@ export const renderSlider: QuestionRenderer = ({question, language}) => {
     clear.appendChild(closeIcon());
     clear.appendChild(document.createTextNode(t(language, "slider.clear")));
     actions.appendChild(clear);
-
-    if (!required) {
-        const optional = document.createElement("span");
-        optional.classList.add("magicfeedback-slider-optional");
-        optional.textContent = t(language, "slider.optional");
-        actions.appendChild(optional);
-    }
 
     root.appendChild(answer);
     root.appendChild(area);

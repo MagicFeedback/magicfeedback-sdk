@@ -1,6 +1,7 @@
 import {describe, expect, test} from "@jest/globals";
 import {FEEDBACKAPPANSWERTYPE, NativeQuestion} from "../src/models/types";
-import {renderSlider, sliderMiddle, sliderScale} from "../src/render/renderSlider";
+import {addSliderOptionalMarker, renderSlider, sliderMiddle, sliderScale} from "../src/render/renderSlider";
+import {renderQuestions} from "../src/services/questions.service";
 import {t} from "../src/services/i18n";
 
 const question = (assets: Record<string, any> = {}, require = false) => ({
@@ -284,5 +285,64 @@ describe("sliderScale", () => {
     test("the middle sits on the step grid", () => {
         expect(sliderMiddle({min: 0, max: 100, step: 10})).toBe(50);
         expect(sliderMiddle({min: 1, max: 10, step: 1})).toBe(6);
+    });
+});
+
+describe("SLIDER Optional marker after the title", () => {
+    const sliderQuestion = (require: boolean, id = "s1") => ({
+        id,
+        title: "How likely are you to recommend us?",
+        type: FEEDBACKAPPANSWERTYPE.SLIDER,
+        ref: "q_slider",
+        require,
+        assets: {min: 0, max: 10, step: 1},
+    } as unknown as NativeQuestion);
+
+    const titleLabel = (container: HTMLElement) => container.querySelector("label.magicfeedback-label") as HTMLElement;
+
+    test("an optional slider shows the marker inside its title, after the title text", () => {
+        const [container] = renderQuestions([sliderQuestion(false)], "standard", "en");
+        const label = titleLabel(container);
+        const marker = label.querySelectorAll(".magicfeedback-slider-optional");
+
+        expect(marker).toHaveLength(1);
+        expect(marker[0].textContent).toBe("Optional");
+        expect(label.firstChild?.textContent).toBe("How likely are you to recommend us?");
+    });
+
+    test("a required slider has no marker", () => {
+        const [container] = renderQuestions([sliderQuestion(true)], "standard", "en");
+
+        expect(container.querySelector(".magicfeedback-slider-optional")).toBeNull();
+    });
+
+    test("the marker is no longer in the actions row", () => {
+        const [container] = renderQuestions([sliderQuestion(false)], "standard", "en");
+
+        expect(container.querySelector(".magicfeedback-slider-actions .magicfeedback-slider-optional")).toBeNull();
+    });
+
+    test("the marker follows the language", () => {
+        const [container] = renderQuestions([sliderQuestion(false)], "standard", "de");
+
+        expect(titleLabel(container).querySelector(".magicfeedback-slider-optional")?.textContent).toBe("Optional");
+        expect(t("de", "slider.optional")).toBe("Optional");
+    });
+
+    test("a page rendered again (back or forward) gets one marker, not two", () => {
+        renderQuestions([sliderQuestion(false)], "standard", "en");
+        const [again] = renderQuestions([sliderQuestion(false)], "standard", "en");
+
+        expect(titleLabel(again).querySelectorAll(".magicfeedback-slider-optional")).toHaveLength(1);
+    });
+
+    test("adding the marker twice to the same title adds one", () => {
+        const label = document.createElement("label");
+        label.textContent = "Title";
+
+        addSliderOptionalMarker(label, "en");
+        addSliderOptionalMarker(label, "en");
+
+        expect(label.querySelectorAll(".magicfeedback-slider-optional")).toHaveLength(1);
     });
 });

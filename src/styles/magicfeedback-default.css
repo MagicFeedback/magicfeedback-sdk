@@ -2872,8 +2872,9 @@
     display: none;
 }
 
+/* "Optional" after an optional SLIDER title (the mockup's .opt) */
 .magicfeedback-slider-optional {
-    margin-left: auto;
+    margin-left: 6px;
     font-size: var(--mf-font-size-sm);
     font-weight: 600;
     color: var(--mf-text-secondary);
