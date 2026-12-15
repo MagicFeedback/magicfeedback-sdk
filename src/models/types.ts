@@ -43,6 +43,7 @@ export enum FEEDBACKAPPANSWERTYPE {
     UPLOAD_FILE = "UPLOAD_FILE",
     UPLOAD_IMAGE = "UPLOAD_IMAGE",
     MAX_DIFF = "MAX_DIFF",
+    SLIDER = "SLIDER",
 }
 
 export class QuestionType{
@@ -188,6 +189,23 @@ export type QuestionAssetsByType = {
         itemsPerSet?: number;
         sets?: number;
         design?: number[][];
+    };
+    [FEEDBACKAPPANSWERTYPE.SLIDER]: QuestionAssetsBase & {
+        /** Lowest answer. Default 0. */
+        min?: number;
+        /** Highest answer, above `min`. Default 100. */
+        max?: number;
+        /** Distance between two positions, above 0. (max - min) must be a multiple of it. Default 1. */
+        step?: number;
+        minPlaceholder?: string;
+        maxPlaceholder?: string;
+        /** Label under the centre. Empty or missing hides it. */
+        middlePlaceholder?: string;
+        /** Starting position. Missing: no answer until the respondent drags the handle. */
+        startValue?: number;
+        /** Value bubble above the handle once answered. Default true. */
+        showValue?: boolean;
+        ariaLabel?: string | Record<string, string>;
     };
 };
 

@@ -1387,3 +1387,98 @@ describe("Form auto-advance", () => {
         expect((form as any).sending).toBe(false);
     });
 });
+
+describe("Form.send with a SLIDER (DD-1105)", () => {
+    let container: HTMLElement;
+    let logSpy: ReturnType<typeof jest.spyOn>;
+    let errorSpy: ReturnType<typeof jest.spyOn>;
+    let sendSpy: ReturnType<typeof jest.spyOn>;
+    let sent: any[];
+
+    const renderSurvey = async (require: boolean) => {
+        const form = setupForm([
+            buildQuestion({
+                id: "1",
+                ref: "q_slider",
+                type: FEEDBACKAPPANSWERTYPE.SLIDER,
+                require,
+                position: 1,
+                assets: {min: 0, max: 100, step: 10} as any,
+            }),
+        ]);
+        (form as any).config.set("url", "https://api.test");
+        await (form as any).generateForm();
+        return form;
+    };
+
+    const thumb = () => container.querySelector(".magicfeedback-slider-thumb") as HTMLElement;
+    const press = (name: string) =>
+        thumb().dispatchEvent(new KeyboardEvent("keydown", {key: name, bubbles: true, cancelable: true}));
+    const sentAnswers = () => sent.flatMap((body) => body.feedback.answers);
+
+    beforeEach(() => {
+        document.body.innerHTML = "";
+        container = document.createElement("div");
+        container.id = "form-container";
+        document.body.appendChild(container);
+        logSpy = jest.spyOn(console, "log").mockImplementation(() => {});
+        errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+        sent = [];
+        sendSpy = jest.spyOn(requestService, "sendFeedback").mockImplementation(async (_url, body) => {
+            sent.push(JSON.parse(JSON.stringify(body)));
+            return "session-1";
+        });
+    });
+
+    afterEach(() => {
+        container.remove();
+        logSpy.mockRestore();
+        errorSpy.mockRestore();
+        sendSpy.mockRestore();
+    });
+
+    test("a required untouched slider blocks the send", async () => {
+        const form = await renderSurvey(true);
+
+        await form.send();
+
+        expect(sent).toHaveLength(0);
+        expect(errorSpy).toHaveBeenCalledWith("[MagicFeedback]:", "The question q_slider is required");
+    });
+
+    test("a required slider sends its position as a string once the respondent answers", async () => {
+        const form = await renderSurvey(true);
+        press("End");
+
+        await form.send();
+
+        expect(sentAnswers()).toEqual([{key: "q_slider", value: ["100"]}]);
+    });
+
+    test("an untouched optional slider sends no answer", async () => {
+        const form = await renderSurvey(false);
+
+        await form.send();
+
+        expect(sentAnswers()).toEqual([]);
+    });
+
+    test("a keyboard answer from untouched goes to the middle and is sent", async () => {
+        const form = await renderSurvey(false);
+        press("ArrowRight");
+
+        await form.send();
+
+        expect(sentAnswers()).toEqual([{key: "q_slider", value: ["50"]}]);
+    });
+
+    test("an optional slider cleared again sends no answer", async () => {
+        const form = await renderSurvey(false);
+        press("Home");
+        (container.querySelector(".magicfeedback-slider-clear") as HTMLButtonElement).click();
+
+        await form.send();
+
+        expect(sentAnswers()).toEqual([]);
+    });
+});
