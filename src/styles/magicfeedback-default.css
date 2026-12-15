@@ -367,6 +367,34 @@
     border-radius: var(--mf-radius-md);
 }
 
+/* DD-1106: videos embedded in the HTML of an info / welcome / thank-you page fit the screen. */
+.magicfeedback-success-message iframe,
+.magicfeedback-info-message iframe,
+.magicfeedback-start-message iframe,
+.magicfeedback-success-message video,
+.magicfeedback-info-message video,
+.magicfeedback-start-message video {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    border: 0;
+    margin: var(--mf-space-lg) auto;
+    border-radius: var(--mf-radius-md);
+}
+
+.magicfeedback-success-message iframe,
+.magicfeedback-info-message iframe,
+.magicfeedback-start-message iframe {
+    aspect-ratio: 16 / 9;
+    height: auto;
+}
+
+.magicfeedback-success-message video,
+.magicfeedback-info-message video,
+.magicfeedback-start-message video {
+    height: auto;
+}
+
 .magicfeedback-image {
     max-height: 400px;
     height: auto;
