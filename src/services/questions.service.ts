@@ -4,6 +4,7 @@ import {addSliderOptionalMarker} from "../render/renderSlider";
 import {getUrlParam, parseTitle} from "../render/helpers";
 import {shownValueFor} from "./surveyLang";
 import {autoAdvanceOn} from "../utils/autoAdvance";
+import {sanitizeInfoPageHtml} from "../render/infoPageHtml";
 
 const defaultUrl = `https://survey-dev.magicfeedback.io/assets/emojis`;
 const titleSizeMap: Record<string, string> = {
@@ -357,7 +358,7 @@ export function renderStartMessage(
 
     const startMessageElement = document.createElement("div");
     startMessageElement.classList.add("magicfeedback-start-message");
-    startMessageElement.innerHTML = startMessage;
+    startMessageElement.innerHTML = sanitizeInfoPageHtml(startMessage);
 
     startMessageContainer.appendChild(startMessageElement);
 
