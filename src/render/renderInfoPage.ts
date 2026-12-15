@@ -1,4 +1,5 @@
 import {QuestionRenderer} from "./types";
+import {sanitizeInfoPageHtml} from "./infoPageHtml";
 
 export const renderInfoPage: QuestionRenderer = ({
     question,
@@ -14,7 +15,7 @@ export const renderInfoPage: QuestionRenderer = ({
     if (hasInfoContent) {
         const infoMessageElement = document.createElement("div");
         infoMessageElement.classList.add("magicfeedback-info-message");
-        infoMessageElement.innerHTML = placeholderText || "";
+        infoMessageElement.innerHTML = sanitizeInfoPageHtml(placeholderText || "");
         element.appendChild(infoMessageElement);
     }
 
