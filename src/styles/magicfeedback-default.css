@@ -2662,3 +2662,221 @@
 [dir="rtl"] .magicfeedback-div {
     animation-name: mf-slide-in-rtl;
 }
+
+/* ========================================
+   SLIDER (DD-1105)
+   Colours come from the --mf-* tokens, so the light and dark
+   ([data-mf-mode="dark"]) surfaces follow the survey's theme.
+   ======================================== */
+.magicfeedback-slider {
+    --slider-pos: 0.5;
+    --slider-fill: 0%;
+    width: 100%;
+    /* the layout follows the space the survey gets, not the window */
+    container-type: inline-size;
+    /* the scale always runs min on the left, also in a right-to-left survey */
+    direction: ltr;
+}
+
+.magicfeedback-slider-area {
+    position: relative;
+    height: 72px;
+    touch-action: none;
+}
+
+.magicfeedback-slider-rail {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    top: 44px;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--mf-border);
+}
+
+.magicfeedback-slider-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: var(--slider-fill);
+    border-radius: 3px;
+    background: var(--mf-primary);
+}
+
+.magicfeedback-slider-ticks {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    top: 56px;
+    height: 6px;
+    pointer-events: none;
+}
+
+.magicfeedback-slider-tick {
+    position: absolute;
+    top: 0;
+    width: 2px;
+    height: 6px;
+    margin-left: -1px;
+    border-radius: 1px;
+    background: var(--mf-text-muted);
+}
+
+.magicfeedback-slider-thumb {
+    position: absolute;
+    top: 47px;
+    left: calc(12px + (100% - 24px) * var(--slider-pos));
+    width: 24px;
+    height: 24px;
+    margin: -12px 0 0 -12px;
+    border-radius: 50%;
+    background: var(--mf-primary);
+    border: 3px solid var(--mf-surface);
+    box-shadow: 0 0 0 1px var(--mf-primary), var(--mf-shadow-sm);
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+
+/* 44px hit area around the 24px handle */
+.magicfeedback-slider-thumb::before {
+    content: "";
+    position: absolute;
+    inset: -13px;
+}
+
+.magicfeedback-slider-thumb:active {
+    cursor: grabbing;
+}
+
+.magicfeedback-slider-thumb:focus-visible,
+.magicfeedback-slider-clear:focus-visible {
+    outline: 2px solid var(--mf-text-primary);
+    outline-offset: 3px;
+}
+
+/* No answer yet: no fill, a dashed grey handle, no bubble */
+.magicfeedback-slider-untouched .magicfeedback-slider-fill {
+    display: none;
+}
+
+.magicfeedback-slider-untouched .magicfeedback-slider-thumb {
+    background: var(--mf-surface);
+    border: 2px dashed var(--mf-text-secondary);
+    box-shadow: none;
+}
+
+.magicfeedback-slider-bubble {
+    position: absolute;
+    bottom: calc(100% + 10px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--mf-text-primary);
+    color: var(--mf-surface);
+    font-weight: 800;
+    font-size: 14px;
+    line-height: 1.4;
+    border-radius: var(--mf-radius-sm);
+    padding: 2px 8px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+}
+
+.magicfeedback-slider-untouched .magicfeedback-slider-bubble,
+.magicfeedback-slider-nobubble .magicfeedback-slider-bubble {
+    display: none;
+}
+
+.magicfeedback-slider-labels {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--mf-space-md);
+    font-size: var(--mf-font-size-sm);
+    font-weight: 600;
+    color: var(--mf-text-secondary);
+    overflow-wrap: anywhere;
+    hyphens: auto;
+}
+
+.magicfeedback-slider-labels span:nth-child(2) {
+    text-align: center;
+}
+
+.magicfeedback-slider-labels span:nth-child(3) {
+    text-align: right;
+}
+
+/* Narrow surveys: min and max share the first row, the middle label sits
+   centred under them, so a long word never breaks mid-word */
+@container (max-width: 420px) {
+    .magicfeedback-slider-labels {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .magicfeedback-slider-labels span:nth-child(1) {
+        grid-column: 1;
+        grid-row: 1;
+    }
+
+    .magicfeedback-slider-labels span:nth-child(2) {
+        grid-column: 1 / -1;
+        grid-row: 2;
+    }
+
+    .magicfeedback-slider-labels span:nth-child(3) {
+        grid-column: 2;
+        grid-row: 1;
+    }
+}
+
+.magicfeedback-slider-hint {
+    min-height: 1.6em;
+    font-size: var(--mf-font-size-sm);
+    color: var(--mf-text-secondary);
+    margin-top: var(--mf-space-md);
+}
+
+.magicfeedback-slider-actions {
+    display: flex;
+    gap: var(--mf-space-md);
+    align-items: center;
+    flex-wrap: wrap;
+    margin-top: var(--mf-space-lg);
+}
+
+.magicfeedback-slider-clear {
+    font: inherit;
+    font-size: var(--mf-font-size-sm);
+    font-weight: var(--mf-font-weight-bold);
+    color: var(--mf-text-secondary);
+    background: transparent;
+    border: 0;
+    min-height: 44px;
+    padding: 0 8px;
+    margin-left: -8px;
+    border-radius: var(--mf-radius-sm);
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+    cursor: pointer;
+}
+
+.magicfeedback-slider-clear:hover {
+    background: var(--mf-bg-hover);
+    color: var(--mf-text-primary);
+}
+
+.magicfeedback-slider-clear[hidden] {
+    display: none;
+}
+
+/* "Optional" after an optional SLIDER title (the mockup's .opt) */
+.magicfeedback-slider-optional {
+    margin-left: 6px;
+    font-size: var(--mf-font-size-sm);
+    font-weight: 600;
+    color: var(--mf-text-secondary);
+    white-space: nowrap;
+}

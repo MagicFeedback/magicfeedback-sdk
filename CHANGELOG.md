@@ -7,8 +7,9 @@ We recommend keeping your SDK up-to-date to benefit from the latest features, bu
 Please refer to the specific version number for detailed information.
 
 ## 🚀 [2.2.56] - 2026-12-15
+- **New (SLIDER, DD-1105):** a numeric question the respondent answers by dragging a handle along a scale (`assets`: `min`, `max`, `step`, `minPlaceholder`, `maxPlaceholder`, `middlePlaceholder`, `startValue`, `showValue`). The handle is a `role="slider"`, not an `<input type="range">`, so a tap on the track does nothing. Untouched, it sends no answer; `startValue` starts it at a position. Answer: `["70"]`. An optional answered slider has "Clear answer". Strings: `slider.*` in all supported languages. Styles in `magicfeedback-default.css`.
 - **Security (DD-1106):** Info page and welcome message HTML is now sanitized in the survey (DOMPurify). Iframes are kept only from https YouTube /embed/, youtube-nocookie /embed/ and player.vimeo.com/video/; `<video>`/`<source>` only with an https `src`. Scripts, event handlers like `onerror` and `javascript:` links are removed; links keep `target`. This replaces the 2.2.55 note "No sanitizer change". The thank-you screen already renders plain text (`textContent`), so it needed no change. See `src/render/infoPageHtml.ts`.
-- **Tests:** `test/infoPageSanitize.test.ts`.
+- **Tests:** `test/renderSlider.test.ts`, the SLIDER cases in `test/form.test.ts`, `test/infoPageSanitize.test.ts`.
 
 ## 🚀 [2.2.55] - 2026-12-14
 - **Style (DD-1106):** an iframe or `<video>` inside the HTML of an Info, welcome or thank-you page now fits the width of the screen (16:9 for iframes). No sanitizer change: the HTML was already rendered as written.

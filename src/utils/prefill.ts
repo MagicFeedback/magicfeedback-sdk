@@ -8,8 +8,8 @@ import {shownValueFor} from "../services/surveyLang";
  * base language (see toBaseAnswers), the inputs hold the shown labels.
  *
  * Covered: text-like fields, single and multiple choice (dropdown too), Yes/No,
- * ratings, "other" texts, matrices and point systems. Priority lists, MaxDiff
- * and uploads are left empty: the respondent answers them again.
+ * ratings, sliders, "other" texts, matrices and point systems. Priority lists,
+ * MaxDiff and uploads are left empty: the respondent answers them again.
  */
 
 const TEXT_TYPES: string[] = [
@@ -103,6 +103,11 @@ export function prefillPage(elements: HTMLElement[], questions: NativeQuestion[]
                     .filter((i) => i.name === `${question.ref}-${row.key}`)
                     .forEach((i) => setChecked(i, picked.includes(i.value)));
             });
+        } else if (values && question.type === FEEDBACKAPPANSWERTYPE.SLIDER) {
+            // The slider's hidden input holds the position; setValue fires the
+            // input event the renderer listens to, so the handle moves there.
+            const input = inputs.find((i) => i.name === question.ref && i.type === "hidden");
+            if (input) setValue(input, shown[0] ?? "");
         } else if (values && question.type === FEEDBACKAPPANSWERTYPE.POINT_SYSTEM) {
             values.forEach((v) => {
                 const at = v.lastIndexOf(":");

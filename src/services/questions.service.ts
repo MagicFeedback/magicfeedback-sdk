@@ -1,5 +1,6 @@
 import {FEEDBACKAPPANSWERTYPE, NativeQuestion} from "../models/types";
 import {getQuestionRenderer} from "../render/registry";
+import {addSliderOptionalMarker} from "../render/renderSlider";
 import {getUrlParam, parseTitle} from "../render/helpers";
 import {shownValueFor} from "./surveyLang";
 import {autoAdvanceOn} from "../utils/autoAdvance";
@@ -196,6 +197,7 @@ function renderContainer(
     label.textContent = parseTitle(title, language);
     label.classList.add("magicfeedback-label");
     applyInfoPageTitleStyles(label, question);
+    if (type === FEEDBACKAPPANSWERTYPE.SLIDER && !require) addSliderOptionalMarker(label, language);
 
     const subLabel = document.createElement("label");
     subLabel.textContent = parseTitle(assets?.subtitle, language);

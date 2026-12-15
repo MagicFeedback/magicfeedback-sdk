@@ -31,6 +31,7 @@ General rules:
 | `MULTI_QUESTION_MATRIX` | `ref` | `[JSON.stringify([{ key: "Row1", value: ["A"] }, { key: "Row2", value: ["B"] }])]` |
 | `PRIORITY_LIST` | `ref` | `["1. First", "2. Second"]` |
 | `MAX_DIFF` | `ref` | `[JSON.stringify([{ set: 1, shown: [...], best: "B", worst: "D" }, { set: 2, shown: ["A", "B", "C", "D"], best: "A", worst: "C" }])]` |
+| `SLIDER` | `ref` | `["70"]` (the position as a string; no entry while untouched) |
 | `INFO_PAGE` | n/a | No entry is created |
 | `UPLOAD_FILE` | n/a | No entry is created |
 | `UPLOAD_IMAGE` | n/a | No entry is created |
@@ -42,5 +43,6 @@ General rules:
 - `MAX_DIFF` picks are collected from the radio groups `${ref}-best` and `${ref}-worst` and grouped into a single JSON string: an array of sets, each with its `set` (`assets.setIndex`, 1 when missing), the items `shown` (in the order they were shown) and the `best` / `worst` picks (`null` when that side was left empty).
   - The API serves each screen of a MAX_DIFF as its own page with the same `ref`, and keeps only the last answer row per key, so every push carries all the screens answered so far: those of the latest earlier page that answered the `ref`, with the current screen replacing an earlier answer to the same `set`, ordered by `set`.
   - A required MAX_DIFF needs both picks on the screen being answered.
+- `SLIDER` is collected from its hidden input `${ref}`, which holds the position (`"70"`) or `""` until the respondent drags the handle or presses a key. An untouched optional slider sends no answer; a required one blocks Next. The position is a number, so the numeric conditions (`EQUAL`, `NOEQUAL`, `GREATER`, `LESS`, `GREATEREQUAL`, `LESSEQUAL`) compare it as such.
 - If an `EMAIL` value is invalid, `Form.answer()` logs an error and returns an empty answers array.
 - `MULTIPLECHOICE` extra option text, if present, is captured as a separate input with `name` equal to `extra-option-${ref}`, so it appears as its own entry in `feedback.answers`.

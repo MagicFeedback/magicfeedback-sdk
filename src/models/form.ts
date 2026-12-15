@@ -1126,6 +1126,14 @@ export class Form {
                         surveyAnswers.push(ans);
                     }
                     break;
+                case FEEDBACKAPPANSWERTYPE.SLIDER:
+                    // The hidden input holds the position ("70"), or "" until the
+                    // respondent drags it: an untouched slider sends no answer.
+                    if (value !== "") {
+                        ans.value.push(value);
+                        surveyAnswers.push(ans);
+                    }
+                    break;
                 case FEEDBACKAPPANSWERTYPE.SELECT:
                     if (value !== "") {
                         ans.value.push(value);
