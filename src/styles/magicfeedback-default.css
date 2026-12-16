@@ -1327,7 +1327,7 @@
     line-height: 1.25;
     text-align: center;
     color: var(--mf-text-secondary);
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
     cursor: pointer;
 }
 
