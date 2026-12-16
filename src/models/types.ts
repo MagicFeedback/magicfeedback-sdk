@@ -163,7 +163,12 @@ export type QuestionAssetsByType = {
         limitPriority?: boolean;
         maxPriority?: number;
     };
-    [FEEDBACKAPPANSWERTYPE.POINT_SYSTEM]: QuestionAssetsBase;
+    [FEEDBACKAPPANSWERTYPE.POINT_SYSTEM]: QuestionAssetsBase & {
+        /** Unit shown next to each value ("Hours"); default "%". */
+        pointUnit?: string;
+        /** Amount the respondent splits across the options; default 100. */
+        pointTotal?: number;
+    };
     [FEEDBACKAPPANSWERTYPE.INFO_PAGE]: QuestionAssetsBase;
     [FEEDBACKAPPANSWERTYPE.UPLOAD_FILE]: QuestionAssetsBase & {
         multiple?: boolean;

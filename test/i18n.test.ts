@@ -32,6 +32,8 @@ const KEYS: TranslationKey[] = [
     "placeholder.date",
     "placeholder.password",
     "pointSystem.error",
+    "pointSystem.errorTotal",
+    "pointSystem.left",
     "boolean.yes",
     "boolean.no",
     "upload.cta",
