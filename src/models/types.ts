@@ -118,6 +118,8 @@ export type QuestionAssetsByType = {
         max?: number;
         minPlaceholder?: string;
         maxPlaceholder?: string;
+        /** A text under each smiley, keyed by scale value (DD-1108). Hides min/max. */
+        numberPlaceholders?: Record<number, string>;
         extraOption?: boolean;
         extraOptionText?: string;
     };

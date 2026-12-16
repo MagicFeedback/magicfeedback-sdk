@@ -6,10 +6,14 @@ We recommend keeping your SDK up-to-date to benefit from the latest features, bu
 
 Please refer to the specific version number for detailed information.
 
-## 🚀 [2.2.59] - 2026-12-16
+## 🚀 [2.2.60] - 2026-12-16
 - **New (POINT_SYSTEM, DD-1107):** a point question can split another unit with its own total: `assets.pointUnit` (default `"%"`) and `assets.pointTotal` (default `100`), e.g. `"Hours"` / `40`. The respondent sees `32 / 40 Hours` and `8 Hours left`; Next is enabled only at exactly the total. Answer format: `"%"` keeps `"Label:60%"`, any other unit sends `"Label:12"` (no unit in the value). Existing questions (no assets) are unchanged. Strings: `pointSystem.errorTotal`, `pointSystem.left` in all supported languages (machine-translated).
 - **Fix (POINT_SYSTEM):** going over the total no longer resets the field to the text "25%"; the field is clamped to what is left and the other fields keep their values.
 - **Tests:** `test/renderPointSystem.test.ts`, the custom unit case in `test/form.test.ts`.
+
+## 🚀 [2.2.59] - 2026-12-16
+- **New (RATING_EMOJI, DD-1108):** an optional text under each smiley, from `assets.numberPlaceholders` (scale value → text, 13px, wraps). When any is set the min/max end labels are not shown; with none, nothing changes. Styles in `magicfeedback-default.css`.
+- **Tests:** `test/renderRatingEmoji.test.ts`.
 
 ## 🚀 [2.2.58] - 2026-12-16
 - **New (DD-1109):** the image of a question (`assets.general`) now shows above the question title for every type except Consent (it was under the title, with an inline `height: 400px`). A normal image shows whole, at most 60% of the screen height. An image more than 1.5x taller than wide (a long screenshot) shows as a capped preview that fades out, with a "Tap to see full image" button that opens a scrollable full-size viewer (Escape, the Close button or a tap outside closes it). Strings: `image.viewFull`, `image.close` in all supported languages. Styles in `magicfeedback-default.css`; `src/render/questionImage.ts`. Existing surveys with an image get the new position.
