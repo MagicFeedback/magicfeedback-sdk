@@ -49,6 +49,8 @@ const KEYS: TranslationKey[] = [
     "slider.noAnswer",
     "slider.valueOf",
     "slider.clear",
+    "image.viewFull",
+    "image.close",
     "slider.hint",
     "slider.hintOptional",
     "slider.optional",

@@ -6,6 +6,10 @@ We recommend keeping your SDK up-to-date to benefit from the latest features, bu
 
 Please refer to the specific version number for detailed information.
 
+## 🚀 [2.2.58] - 2026-12-16
+- **New (DD-1109):** the image of a question (`assets.general`) now shows above the question title for every type except Consent (it was under the title, with an inline `height: 400px`). A normal image shows whole, at most 60% of the screen height. An image more than 1.5x taller than wide (a long screenshot) shows as a capped preview that fades out, with a "Tap to see full image" button that opens a scrollable full-size viewer (Escape, the Close button or a tap outside closes it). Strings: `image.viewFull`, `image.close` in all supported languages. Styles in `magicfeedback-default.css`; `src/render/questionImage.ts`. Existing surveys with an image get the new position.
+- **Tests:** `test/questionImage.test.ts`.
+
 ## 🚀 [2.2.57] - 2026-12-15
 - **Fix (SLIDER, DD-1105):** in `magicfeedback-default.css` the low end label now sits under the start of the scale (it was centred in its third), and an empty middle label no longer takes a cell or, on narrow surveys, a row.
 
