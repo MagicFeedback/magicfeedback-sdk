@@ -665,6 +665,20 @@ describe("Form.answer", () => {
             ],
         },
         {
+            name: "POINT_SYSTEM with a custom unit (no %)",
+            type: FEEDBACKAPPANSWERTYPE.POINT_SYSTEM,
+            ref: "q_hours",
+            setup: (formEl) => {
+                const first = addInput(formEl, {type: "number", name: "q_hours", id: "Design", value: "32"});
+                first.dataset.pointUnit = "Hours";
+                const second = addInput(formEl, {type: "number", name: "q_hours", id: "Code", value: "8"});
+                second.dataset.pointUnit = "Hours";
+            },
+            expectedAnswers: [
+                {key: "q_hours", value: ["Design:32", "Code:8"]},
+            ],
+        },
+        {
             name: "MULTIPLECHOICE",
             type: FEEDBACKAPPANSWERTYPE.MULTIPLECHOICE,
             ref: "q_multi",

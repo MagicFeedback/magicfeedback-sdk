@@ -1143,7 +1143,11 @@ export class Form {
                 case FEEDBACKAPPANSWERTYPE.POINT_SYSTEM:
                     if (inputType === 'number' && htmlInput.id) {
                         if (!pointSystemMap[ans.key]) pointSystemMap[ans.key] = [];
-                        if (value !== "") pointSystemMap[ans.key].push(`${htmlInput.id}:${value}%`);
+                        if (value !== "") {
+                            // "%" keeps the old "Label:60%"; a custom unit (DD-1107) is "Label:12".
+                            const unit = htmlInput.dataset?.pointUnit;
+                            pointSystemMap[ans.key].push(`${htmlInput.id}:${value}${!unit || unit === "%" ? "%" : ""}`);
+                        }
                     }
                     break;
                 case FEEDBACKAPPANSWERTYPE.PRIORITY_LIST:

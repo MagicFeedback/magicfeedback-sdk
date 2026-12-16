@@ -19,7 +19,7 @@ General rules:
 | `PASSWORD` | `ref` | `["secret"]` |
 | `EMAIL` | `ref` | `["user@example.com"]` and `feedback.profile += { key: "email", value: ["user@example.com"] }` |
 | `CONSENT` | `ref` | `["true"]` or `["false"]` |
-| `POINT_SYSTEM` | `ref` | `["OptionA:60%", "OptionB:40%"]` |
+| `POINT_SYSTEM` | `ref` | `["OptionA:60%", "OptionB:40%"]` (custom unit: `["OptionA:32", "OptionB:8"]`) |
 | `MULTIPLECHOICE` | `ref` | `["A", "C"]` for checked options |
 | `MULTIPLECHOISE_IMAGE` | `ref` | `["img-1"]` for checked options |
 | `RADIO` | `ref` | `["selected value"]` |
@@ -38,7 +38,7 @@ General rules:
 
 ## Notes
 
-- `POINT_SYSTEM` values are formatted as `${optionLabel}:${value}%`, where `optionLabel` comes from the input `id`.
+- `POINT_SYSTEM` values are formatted as `${optionLabel}:${value}%`, where `optionLabel` comes from the input `id`. When the question sets `assets.pointUnit` to something other than `%` (DD-1107, e.g. "Hours" with `assets.pointTotal` 40), the unit is not part of the value: `${optionLabel}:${value}`.
 - `MULTI_QUESTION_MATRIX` rows are collected from inputs named `${ref}-${rowKey}` and grouped into a single JSON string.
 - `MAX_DIFF` picks are collected from the radio groups `${ref}-best` and `${ref}-worst` and grouped into a single JSON string: an array of sets, each with its `set` (`assets.setIndex`, 1 when missing), the items `shown` (in the order they were shown) and the `best` / `worst` picks (`null` when that side was left empty).
   - The API serves each screen of a MAX_DIFF as its own page with the same `ref`, and keeps only the last answer row per key, so every push carries all the screens answered so far: those of the latest earlier page that answered the `ref`, with the current screen replacing an earlier answer to the same `set`, ordered by `set`.
