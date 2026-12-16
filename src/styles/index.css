@@ -891,10 +891,8 @@ input.error, select.error {
 }
 
 .magicfeedback-image{
-    max-height: 400px !important;
-    height: auto !important;
-    max-width: 100% !important;
-    margin: 10px auto !important;
+    max-width: 100%;
+    margin: 0 auto;
 }
 
 .magicfeedback-error{

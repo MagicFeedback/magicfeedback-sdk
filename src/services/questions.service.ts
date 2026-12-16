@@ -5,6 +5,7 @@ import {getUrlParam, parseTitle} from "../render/helpers";
 import {shownValueFor} from "./surveyLang";
 import {autoAdvanceOn} from "../utils/autoAdvance";
 import {sanitizeInfoPageHtml} from "../render/infoPageHtml";
+import {renderQuestionImage} from "../render/questionImage";
 
 const defaultUrl = `https://survey-dev.magicfeedback.io/assets/emojis`;
 const titleSizeMap: Record<string, string> = {
@@ -223,21 +224,13 @@ function renderContainer(
     } else {
         if (format !== 'slim') {
 
+            // Image above the question (DD-1109)
+            if (assets?.general !== undefined && assets?.general !== "") {
+                elementContainer.appendChild(renderQuestionImage(assets.general, language));
+            }
+
             elementContainer.appendChild(label);
             if (assets?.subtitle) elementContainer.appendChild(subLabel);
-
-            if (assets?.general !== undefined && assets?.general !== "") {
-                // Add a image to the form
-                const image = document.createElement("img");
-                image.src = assets?.general;
-                image.classList.add("magicfeedback-image");
-                // Add a max default width to the image
-                image.style.maxWidth = "auto";
-                image.style.height = "400px";
-                image.style.margin = "10px 0";
-
-                elementContainer.appendChild(image);
-            }
         }
 
         if (type === "LONGTEXT" && maxCharacters > 0) {
