@@ -6,6 +6,9 @@ We recommend keeping your SDK up-to-date to benefit from the latest features, bu
 
 Please refer to the specific version number for detailed information.
 
+## 🚀 [2.2.61] - 2026-12-16
+- **Fix (POINT_SYSTEM, DD-1107):** "8 Hours left" now sits on its own line under the total (the total box is a flex row, so it ran into "0 / 40 Hours").
+
 ## 🚀 [2.2.60] - 2026-12-16
 - **New (POINT_SYSTEM, DD-1107):** a point question can split another unit with its own total: `assets.pointUnit` (default `"%"`) and `assets.pointTotal` (default `100`), e.g. `"Hours"` / `40`. The respondent sees `32 / 40 Hours` and `8 Hours left`; Next is enabled only at exactly the total. Answer format: `"%"` keeps `"Label:60%"`, any other unit sends `"Label:12"` (no unit in the value). Existing questions (no assets) are unchanged. Strings: `pointSystem.errorTotal`, `pointSystem.left` in all supported languages (machine-translated).
 - **Fix (POINT_SYSTEM):** going over the total no longer resets the field to the text "25%"; the field is clamped to what is left and the other fields keep their values.

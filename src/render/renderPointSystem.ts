@@ -57,13 +57,17 @@ export const renderPointSystem: QuestionRenderer = ({
     totalPointsValue.textContent = `0 / ${totalPoints} ${unit}`;
     totalPointsContainer.appendChild(totalPointsValue);
 
-    // Custom units also say what is left to hand out ("8 Hours left").
-    const leftValue = document.createElement("bdi");
-    leftValue.setAttribute("dir", "ltr");
+    // Custom units also say what is left to hand out ("8 Hours left"). Its own
+    // line under the total: the total box is a flex row in the stylesheets.
+    const leftValue = document.createElement("div");
     leftValue.classList.add("magicfeedback-point-system-left");
+    leftValue.setAttribute("dir", "ltr");
+    leftValue.style.textAlign = "end";
+    leftValue.style.fontSize = "14px";
+    leftValue.style.marginTop = "2px";
+    leftValue.style.color = "var(--mf-text-secondary, #555)";
     leftValue.style.display = isPercent ? "none" : "block";
     leftValue.textContent = t(language, "pointSystem.left", {left: totalPoints, unit});
-    totalPointsContainer.appendChild(leftValue);
 
     const sumOthers = (except?: HTMLInputElement) => {
         let sum = 0;
@@ -160,6 +164,7 @@ export const renderPointSystem: QuestionRenderer = ({
 
     pointSystemContainer.appendChild(pointSystemList);
     pointSystemContainer.appendChild(totalPointsContainer);
+    pointSystemContainer.appendChild(leftValue);
     pointSystemContainer.appendChild(errorMessage);
     element.appendChild(pointSystemContainer);
 
