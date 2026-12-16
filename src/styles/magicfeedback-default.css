@@ -1305,6 +1305,32 @@
     cursor: pointer;
 }
 
+/* Rating emoji with a text under each smiley (DD-1108, numberPlaceholders):
+   the options share the row, the text wraps (13px) and stays readable on
+   a phone and in dark mode. */
+.magicfeedback-rating-option--captioned {
+    flex: 1 1 0;
+    min-width: 56px;
+    max-width: 104px;
+}
+
+.magicfeedback-rating-option--captioned .magicfeedback-rating-option-label-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.magicfeedback-rating-option-caption {
+    display: block;
+    margin-top: var(--mf-space-xs);
+    font-size: 13px;
+    line-height: 1.25;
+    text-align: center;
+    color: var(--mf-text-secondary);
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
 /* Rating Numbers — each option is its own outlined chip in the survey's
    primary color, with a gap between them. Row and column use the same
    chip; column additionally has room to show each option's own text
