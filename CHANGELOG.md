@@ -6,6 +6,9 @@ We recommend keeping your SDK up-to-date to benefit from the latest features, bu
 
 Please refer to the specific version number for detailed information.
 
+## 🚀 [2.2.63] - 2026-12-17
+- **Feature (DD-1110):** random order per response. Multiple choice and Drop down options (`randomPosition`) keep one order for the whole response, also on Back and reload; the question's own list is no longer reordered in place. Drop down supports `randomPosition` (placeholder stays first, "Other" and exclusive answers stay last). Pages flagged `shuffleWithNearby` shuffle among the flagged pages next to them; the first and last page and pages with routes never move.
+
 ## 🚀 [2.2.62] - 2026-12-17
 - **Feature (DD-1333):** conditions on a URL parameter of the survey link (`typeCondition: PARAMETER`, `questionRef` = parameter name, e.g. `Arbsted`). Works for jump rules (PAGE/FINISH/REDIRECT) and for show (ALLOW) / skip (NEXT) rules of a page. ALLOW rules with `matchAny` are one OR group ("any of").
 
