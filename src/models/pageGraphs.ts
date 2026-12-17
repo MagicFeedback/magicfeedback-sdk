@@ -1,7 +1,8 @@
 import {Page} from "./page";
 import {PageNode} from "./pageNode";
 import {NativeAnswer, FEEDBACKAPPANSWERTYPE} from "./types";
-import {ConditionType, OperatorType, PageRoute, TransitionType} from "./pageRoute";
+import {ConditionType, isParameterShowRule, OperatorType, PageRoute, TransitionType} from "./pageRoute";
+import {urlParamAnswer} from "../utils/urlParam";
 import {routeValuesFor} from "../utils/booleanAnswer";
 
 export class PageGraph {
@@ -164,7 +165,12 @@ export class PageGraph {
         const route = currentNode.edges.find(edge => {
             // Chequear condición
             const question = currentNode.questions.find(q => q.ref === edge.questionRef);
-            const answerValue = answer?.filter(ans => ans.key === edge.questionRef);
+            // DD-1333: a parameter rule reads the link, not an answer; its show / skip form belongs to the page it shows.
+            if (isParameterShowRule(edge)) return false;
+            const paramAnswer = edge.typeCondition === ConditionType.PARAMETER ? urlParamAnswer(edge.questionRef) : undefined;
+            const answerValue = edge.typeCondition === ConditionType.PARAMETER
+                ? (paramAnswer ? [paramAnswer] : [])
+                : answer?.filter(ans => ans.key === edge.questionRef);
             if (edge.typeCondition === 'DIRECT') return true;
             if (!answerValue || answerValue.length === 0) return false;
 
@@ -273,7 +279,7 @@ export class PageGraph {
         let max_depth = depth;
 
         // Haz una copia local de los vecinos para evitar modificar el grafo original
-        const neighbours = [...(v.edges.filter((e) => e.typeCondition !== ConditionType.PRECONDITIONAL) || [])];
+        const neighbours = [...(v.edges.filter((e) => e.typeCondition !== ConditionType.PRECONDITIONAL && !isParameterShowRule(e)) || [])];
 
         // Si no hay edges, ir a la siguiente página por posición
         const defaultEdge = this.getNextEdgeByDefault(v);

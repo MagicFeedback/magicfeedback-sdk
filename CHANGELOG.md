@@ -6,6 +6,9 @@ We recommend keeping your SDK up-to-date to benefit from the latest features, bu
 
 Please refer to the specific version number for detailed information.
 
+## 🚀 [2.2.62] - 2026-12-17
+- **Feature (DD-1333):** conditions on a URL parameter of the survey link (`typeCondition: PARAMETER`, `questionRef` = parameter name, e.g. `Arbsted`). Works for jump rules (PAGE/FINISH/REDIRECT) and for show (ALLOW) / skip (NEXT) rules of a page. ALLOW rules with `matchAny` are one OR group ("any of").
+
 ## 🚀 [2.2.61] - 2026-12-16
 - **Fix (POINT_SYSTEM, DD-1107):** "8 Hours left" now sits on its own line under the total (the total box is a flex row, so it ran into "0 / 40 Hours").
 
