@@ -11,7 +11,7 @@ import {applyColorMode, applyDirection, applyPrimaryColor, generateContainer} fr
 import {scrapeInputs} from "../services/answerScrape";
 import {PageGraph} from "./pageGraphs";
 import {Page} from "./page";
-import {ConditionType, OperatorType, PageRoute, TransitionType} from "./pageRoute";
+import {ConditionType, isParameterShowRule, OperatorType, PageRoute, TransitionType} from "./pageRoute";
 import {History} from "./History";
 import {PageNode} from "./pageNode";
 import {shownQuestions} from "./shownQuestions";
@@ -24,6 +24,7 @@ import {answeredInput, autoAdvanceRequested, cancelAutoAdvance} from "../utils/a
 import {SubmitError} from "../services/submitErrors";
 import {routeValuesFor} from "../utils/booleanAnswer";
 import {answersFor, prefillPage} from "../utils/prefill";
+import {urlParamAnswer} from "../utils/urlParam";
 
 /** DD-1097: metadata key on every row of a survey with "Save for later" on. */
 export const SAVE_FOR_LATER_METADATA = "save-for-later";
@@ -1695,7 +1696,7 @@ export class Form {
                 // Not answered yet: only a page without conditions has a known way out
                 const conditional = node.edges.some((e) =>
                     e.typeCondition !== ConditionType.DIRECT && e.typeCondition !== ConditionType.PRECONDITIONAL &&
-                    e.typeCondition !== ConditionType.QUESTION);
+                    e.typeCondition !== ConditionType.QUESTION && !isParameterShowRule(e));
                 if (conditional) break;
                 nextId = this.graph.getNextEdgeByDefault(node);
             }
@@ -1928,7 +1929,8 @@ export class Form {
      * @private
      */
     private skipsByPreconditions(page: PageNode): boolean {
-        return this.blockedBy(page.edges.filter(edge => edge.typeCondition === ConditionType.PRECONDITIONAL));
+        return this.blockedBy(page.edges.filter(edge =>
+            edge.typeCondition === ConditionType.PRECONDITIONAL || isParameterShowRule(edge)));
     }
 
     /**
@@ -1958,14 +1960,21 @@ export class Form {
         // Determine if there are ALLOW routes — if so, ALL must be satisfied (AND logic)
         const hasAllowRoutes = preconditionalRoute.some(route => route.transition === TransitionType.ALLOW);
         let allAllowMet = hasAllowRoutes; // starts true, will be set to false if any ALLOW fails
+        // DD-1333: ALLOW rules with `matchAny` are one OR group (one met is enough)
+        const anyGroup: boolean[] = [];
 
         for (const route of preconditionalRoute) {
             // FIX: Search the answer SPECIFIC to this route's questionRef, not a generic one
-            const foundAnswer = this.latestAnswer(route.questionRef);
+            // DD-1333: a parameter rule reads the survey link, not an answer
+            const foundAnswer = route.typeCondition === ConditionType.PARAMETER
+                ? urlParamAnswer(route.questionRef)
+                : this.latestAnswer(route.questionRef);
 
             let conditionMet = false;
             if (foundAnswer) {
-                const question = this.formData?.questions.find(q => q.ref === route.questionRef);
+                const question = route.typeCondition === ConditionType.PARAMETER
+                    ? undefined
+                    : this.formData?.questions.find(q => q.ref === route.questionRef);
                 const answerVals = Array.isArray(foundAnswer.value) ? foundAnswer.value : [foundAnswer.value];
                 const routeVals = routeValuesFor(Array.isArray(route.value) ? route.value : [route.value], question);
 
@@ -2007,7 +2016,9 @@ export class Form {
             // Apply transition logic per route
             if (route.transition === TransitionType.ALLOW) {
                 // FIX: AND logic — if ANY ALLOW condition fails, page is not allowed
-                if (!conditionMet) {
+                if (route.matchAny) {
+                    anyGroup.push(conditionMet);
+                } else if (!conditionMet) {
                     allAllowMet = false;
                 }
             } else if (route.transition === TransitionType.NEXT && conditionMet) {
@@ -2015,7 +2026,8 @@ export class Form {
             }
         }
 
-        return hasAllowRoutes ? !allAllowMet : false;
+        if (!hasAllowRoutes) return false;
+        return !allAllowMet || (anyGroup.length > 0 && !anyGroup.some(Boolean));
     }
 
     // ===============================================

@@ -13,6 +13,10 @@ export enum ConditionType {
     // DD-1094: shows (ALLOW) or skips (NEXT) one question of the page, the
     // one in `targetQuestionRef`, like PRECONDITIONAL does for the whole page.
     QUESTION = 'QUESTION',
+    // DD-1333: tests a URL parameter of the survey link (`questionRef` is the
+    // parameter name) instead of an answer. Jumps (PAGE, FINISH, REDIRECT) or
+    // shows (ALLOW) / skips (NEXT) the page, like the other types.
+    PARAMETER = 'PARAMETER',
 }
 
 export enum OperatorType {
@@ -49,6 +53,8 @@ export class PageRoute {
     option: string[];
     /** QUESTION rules: the ref of the question of this page they show or hide. */
     targetQuestionRef?: string | null;
+    /** ALLOW rules: with this on, the ALLOW rules of the page that have it pass when any one is met (OR). */
+    matchAny?: boolean;
 
     constructor(
         id: string,
@@ -76,4 +82,10 @@ export class PageRoute {
         this.position = position || 0;
         this.option = option || [];
     }
+}
+
+/** A URL parameter rule that shows (ALLOW) or skips (NEXT) the page. */
+export function isParameterShowRule(route: PageRoute): boolean {
+    return route.typeCondition === ConditionType.PARAMETER &&
+        (route.transition === TransitionType.ALLOW || route.transition === TransitionType.NEXT);
 }
