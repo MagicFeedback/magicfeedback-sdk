@@ -5,6 +5,7 @@ import {Config} from "./config";
 import {Log} from "../utils/log";
 import {getFollowUpQuestion, getForm, getSavedSession, getSessionForm, sendFeedback, validateEmail} from "../services/request.service";
 import {FormData} from "./formData";
+import {responseSeed, setActiveSeed, shufflePagePositions, clearResponseSeed} from "../utils/shuffle";
 import {renderActions, renderQuestions, renderStartMessage, renderSuccess} from "../services/questions.service";
 import {awaitUploadReady, getUploadValues} from "../render/uploadHelpers";
 import {applyColorMode, applyDirection, applyPrimaryColor, generateContainer} from "../render/containerHelpers";
@@ -500,6 +501,11 @@ export class Form {
             if (!this.formData || !this.formData.pages || this.formData.pages.length === 0) {
                 throw new Error("No form data");
             }
+
+            // DD-1110: one order per response, for pages and for options.
+            const seed = responseSeed(this.appId);
+            setActiveSeed(seed);
+            shufflePagePositions(this.formData.pages, seed);
 
             this.graph = new PageGraph(this.formData.pages.sort(
                 (a, b) => a.position - b.position
@@ -1339,6 +1345,7 @@ export class Form {
         this.completed = true;
         // DD-1097: a submitted survey is not reopened.
         this.forgetSession();
+        clearResponseSeed(this.appId);
         this.timeToCompleted = Date.now() - this.timeToCompleted;
         this.feedback.metadata.push({key: "time-to-complete", value: [this.timeToCompleted.toString()]});
         const endScreen = this.endScreen();

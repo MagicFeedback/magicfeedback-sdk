@@ -10,6 +10,8 @@ export class Page {
     integrationId: string;
     integrationQuestions: NativeQuestion[];
     integrationPageRoutes?: PageRoute[];
+    /** DD-1110: shuffles with the flagged pages next to it, once per response. */
+    shuffleWithNearby?: boolean;
 
     constructor(
         id: string,
