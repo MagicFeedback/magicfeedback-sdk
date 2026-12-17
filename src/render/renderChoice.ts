@@ -3,6 +3,7 @@ import {placeholder} from "../services/placeholder";
 import {QuestionRenderer} from "./types";
 import {autoAdvanceOn} from "../utils/autoAdvance";
 import {renderChoiceDropdown} from "./renderChoiceDropdown";
+import {shuffleOptions} from "../utils/shuffle";
 
 export const renderChoice: QuestionRenderer = (ctx) => {
     const {question, language, urlParamValue, randomPosition, send} = ctx;
@@ -11,10 +12,12 @@ export const renderChoice: QuestionRenderer = (ctx) => {
     const element = document.createElement("div");
     const elementTypeClass = `magicfeedback-${(type === "MULTIPLECHOICE" ? "checkbox" : "radio")}`;
 
-    let opt = value || [];
+    // A copy: the question keeps its own order, and the shuffle is the same
+    // every time this response renders the question (DD-1110).
+    let opt = [...(value || [])];
 
     if (randomPosition) {
-        opt = opt.sort(() => Math.random() - 0.5);
+        opt = shuffleOptions(opt, ref);
     }
 
     let exclusiveAnswers: string[] = assets?.exclusiveAnswers || [];
