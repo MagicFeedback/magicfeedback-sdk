@@ -6,6 +6,9 @@ We recommend keeping your SDK up-to-date to benefit from the latest features, bu
 
 Please refer to the specific version number for detailed information.
 
+## 🚀 [2.2.69] - 2026-12-18
+- **Style (DD-1372):** "Change answer" and the check of the chosen number use the survey's primary colour again (as in Nima's mockup, where it is the Gjensidige navy of the buttons). Reverts the colour change of 2.2.68.
+
 ## 🚀 [2.2.68] - 2026-12-18
 - **Style (DD-1372):** "Change answer" and the check of the chosen number use the text colour (black) instead of the primary colour, as in Nima's mockup.
 
