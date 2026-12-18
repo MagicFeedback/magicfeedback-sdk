@@ -3089,7 +3089,7 @@ button.magicfeedback-score-change {
     border: 0;
     background: none;
     box-shadow: none;
-    color: var(--mf-text-primary);
+    color: var(--mf-primary);
     font: inherit;
     font-weight: 500;
     text-underline-offset: 3px;
@@ -3173,7 +3173,7 @@ button.magicfeedback-score-change[aria-expanded="true"] .magicfeedback-score-che
 
 .magicfeedback-score-check {
     margin-left: auto;
-    color: var(--mf-text-primary);
+    color: var(--mf-primary);
     visibility: hidden;
 }
 
