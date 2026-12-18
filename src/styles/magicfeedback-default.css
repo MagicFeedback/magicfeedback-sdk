@@ -3053,8 +3053,7 @@
    DD-1372: score of an email link, with a drop down to change it
    ======================================== */
 .magicfeedback-score-summary {
-    margin: 0 0 16px;
-    color: var(--mf-text-primary);
+    margin: 0;
     text-align: start;
 }
 
@@ -3062,43 +3061,50 @@
     display: inline-flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px;
-    font-size: var(--mf-font-size-md, 15px);
+    gap: var(--mf-space-sm);
+    font-size: var(--mf-font-size-base);
+    line-height: 1.5;
+    color: var(--mf-text-secondary);
 }
 
 .magicfeedback-score-select-wrap {
     position: relative;
     display: inline-flex;
+    align-items: center;
+    color: var(--mf-text-primary);
 }
 
-.magicfeedback-score-select-wrap::after {
-    content: "";
+.magicfeedback-score-chevron {
     position: absolute;
-    top: 50%;
-    right: 11px;
-    width: 6px;
-    height: 6px;
-    border-right: 2px solid var(--mf-text-secondary);
-    border-bottom: 2px solid var(--mf-text-secondary);
-    transform: translateY(-70%) rotate(45deg);
+    right: var(--mf-space-md);
     pointer-events: none;
 }
 
-.magicfeedback-score-select {
+select.magicfeedback-score-select {
     appearance: none;
     -webkit-appearance: none;
-    min-width: 64px;
-    padding: 6px 30px 6px 12px;
-    border: 1px solid var(--mf-border);
-    border-radius: var(--mf-radius-md, 8px);
+    min-width: 4.5rem;
+    margin: 0;
+    padding: var(--mf-space-sm) 2.25rem var(--mf-space-sm) var(--mf-space-md);
+    border: 2px solid var(--mf-border);
+    border-radius: var(--mf-radius-sm);
     background: var(--mf-surface);
+    box-shadow: none;
     color: var(--mf-text-primary);
     font: inherit;
     font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.25;
     cursor: pointer;
+    transition: var(--mf-transition-fast);
 }
 
-.magicfeedback-score-select:focus-visible {
-    outline: 2px solid var(--mf-border-focus);
+select.magicfeedback-score-select:hover,
+select.magicfeedback-score-select:focus {
+    border-color: var(--mf-primary);
+}
+
+select.magicfeedback-score-select:focus-visible {
+    outline: 3px solid var(--mf-primary-border);
     outline-offset: 2px;
 }

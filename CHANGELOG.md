@@ -6,6 +6,9 @@ We recommend keeping your SDK up-to-date to benefit from the latest features, bu
 
 Please refer to the specific version number for detailed information.
 
+## 🚀 [2.2.67] - 2026-12-18
+- **Style (DD-1372):** the email score drop down matches the survey's inputs: same 2px border and radius, an SVG chevron, the sentence at body size in the secondary text colour, primary border on hover and focus, and a visible focus ring. No change in behaviour.
+
 ## 🚀 [2.2.66] - 2026-12-18
 - **Change (DD-1372):** the email score is now shown on the follow-up page, as asked. With `style.emailScoreSummary` on, a score link (`?<ref>=N&autoadvance=true`, number rating alone on its page) skips the rating page as before, and the next page opens with "You have chosen [N ▾] out of M." on top. Picking another number in the drop down saves it at once on the same session, with no confirmation. The page on screen stays as it is (MVP: the follow-up question does not change with the new score); Back shows the new score. Removed the 2.2.64 summary page, its "Change answer" / "Keep" buttons and the strings `score.change`, `score.keep`. New CSS `.magicfeedback-score-select`.
 - **Tests:** `test/scoreSummary.form.test.ts`.

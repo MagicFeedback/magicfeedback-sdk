@@ -7,6 +7,8 @@ import {t} from "../services/i18n";
  * `onChange` straight away (no confirmation) and the page stays as it is.
  */
 
+const CHEVRON = '<svg class="magicfeedback-score-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+
 export type ScorePickerOptions = {
     /** The container of the page's questions: the line goes first in it. */
     container: HTMLElement;
@@ -45,6 +47,7 @@ export function mountScorePicker(options: ScorePickerOptions): HTMLElement {
     const wrap = document.createElement("span");
     wrap.className = "magicfeedback-score-select-wrap";
     wrap.appendChild(select);
+    wrap.insertAdjacentHTML("beforeend", CHEVRON);
     label.append(document.createTextNode(before), wrap, document.createTextNode(after));
     line.appendChild(label);
 
