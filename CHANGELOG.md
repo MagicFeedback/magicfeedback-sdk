@@ -6,6 +6,9 @@ We recommend keeping your SDK up-to-date to benefit from the latest features, bu
 
 Please refer to the specific version number for detailed information.
 
+## 🚀 [2.2.68] - 2026-12-18
+- **Style (DD-1372):** "Change answer" and the check of the chosen number use the text colour (black) instead of the primary colour, as in Nima's mockup.
+
 ## 🚀 [2.2.67] - 2026-12-18
 - **Change (DD-1372):** the email score line follows Nima's mockup: "Your rating: **N out of M** · Change answer ⌄" in small text on top of the follow-up page. "Change answer" opens a list of the scale (the question's end labels next to its lowest and highest number, or its per-number texts), the chosen one marked with a check; a pick is saved at once on the same session and the list closes. Keyboard: arrows, Home/End, Enter/Space, Escape; a click outside closes it. Replaces the native drop down of 2.2.66. Strings: `score.yourRating`, `score.outOf`, `score.change` in all supported languages (machine-translated outside es, da, no, sv, fi, de, fr, pt, ca); `score.chosen` removed.
 - **Tests:** `test/scoreSummary.form.test.ts`.
