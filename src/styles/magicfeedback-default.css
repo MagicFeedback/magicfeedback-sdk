@@ -3038,3 +3038,63 @@
     color: var(--mf-text-secondary);
     white-space: nowrap;
 }
+
+/* ========================================
+   DD-1372: score of an email link, as a summary with a button to change it
+   ======================================== */
+.magicfeedback-score-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: var(--mf-radius-md, 8px);
+    background: var(--mf-primary-light);
+    color: var(--mf-text-primary);
+}
+
+.magicfeedback-score-summary-text {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-size: var(--mf-font-size-md, 15px);
+}
+
+.magicfeedback-score-summary-text svg {
+    color: var(--mf-primary);
+    flex: none;
+}
+
+.magicfeedback-score-change,
+.magicfeedback-score-keep {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 15px;
+    border: 1px solid var(--mf-border);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--mf-text-primary);
+    font: inherit;
+    font-size: var(--mf-font-size-sm, 13px);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.magicfeedback-score-change:hover,
+.magicfeedback-score-keep:hover {
+    background: var(--mf-bg-hover);
+}
+
+.magicfeedback-score-change:focus-visible,
+.magicfeedback-score-keep:focus-visible {
+    outline: 2px solid var(--mf-border-focus);
+    outline-offset: 2px;
+}
+
+.magicfeedback-score-edit-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 12px;
+}

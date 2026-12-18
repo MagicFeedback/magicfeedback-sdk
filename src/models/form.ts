@@ -22,6 +22,7 @@ import {detectSurveyLang, toBaseAnswers} from "../services/surveyLang";
 import {armGhostTapGuard} from "../utils/ghostTapGuard";
 import {focusFirstTextQuestion} from "../utils/autofocus";
 import {answeredInput, autoAdvanceRequested, cancelAutoAdvance} from "../utils/autoAdvance";
+import {mountScoreSummary} from "../render/scoreSummary";
 import {SubmitError} from "../services/submitErrors";
 import {routeValuesFor} from "../utils/booleanAnswer";
 import {answersFor, prefillPage} from "../utils/prefill";
@@ -133,6 +134,9 @@ export class Form {
     // DD-1188: the score of the link was sent before the welcome message; the
     // walk back in is not a reopened survey, so no "Welcome back" is reported.
     private urlScoreSent = false;
+    // DD-1372: the score of the link is saved and shown as a summary; this is
+    // the save in flight, so "Next" waits for it and stays on the same session.
+    private scoreSavePending: Promise<void> | null = null;
 
     /**
      *
@@ -593,7 +597,9 @@ export class Form {
 
             // A Quick answer link sends this page straight away: it stays hidden
             // so the visitor lands on the next one instead of seeing it flash.
-            const autoAdvancing = !this.resumed && this.autoAdvanceFromUrl(questionContainer, page);
+            const scoreSummary = !this.resumed && !behindWelcome && this.scoreSummaryFromUrl(questionContainer, page);
+            if (scoreSummary) this.showScoreSummary(page);
+            const autoAdvancing = !scoreSummary && !this.resumed && this.autoAdvanceFromUrl(questionContainer, page);
             if (autoAdvancing || behindWelcome) questionContainer.style.visibility = "hidden";
 
             // Send the data to manage loadings and progress
@@ -614,6 +620,8 @@ export class Form {
                 await this.autoSend();
                 return;
             }
+            // DD-1372: the score of the link is stored now, as a Quick answer link does.
+            if (scoreSummary) this.queueScoreSave();
             // Rendered out of sight only to be replaced by the welcome message.
             if (behindWelcome) return;
             this.autofocusAfterRender(trigger);
@@ -644,6 +652,62 @@ export class Form {
         if (!autoAdvanceRequested() || page.questions.length !== 1) return false;
 
         return !!answeredInput(questionContainer, page.questions[0].ref);
+    }
+
+    /**
+     * DD-1372: the survey asks for it (`style.emailScoreSummary`), the link
+     * carries the score of a number rating (`?<ref>=N&autoadvance=true`) and
+     * it is the only question of the first page. The page then shows "You
+     * have chosen N out of M" with a button to change it, in place of the
+     * scale, and is not sent on its own.
+     * @private
+     */
+    private scoreSummaryFromUrl(questionContainer: HTMLElement, page: PageNode): boolean {
+        if (this.formData?.style?.emailScoreSummary !== true) return false;
+        if (this.urlAutoAdvanceChecked || !autoAdvanceRequested()) return false;
+        if (page.questions.length !== 1) return false;
+        const question = page.questions[0];
+        if (question.type !== FEEDBACKAPPANSWERTYPE.RATING_NUMBER) return false;
+        if (!answeredInput(questionContainer, question.ref)) return false;
+        this.urlAutoAdvanceChecked = true;
+        return true;
+    }
+
+    /** Swaps the scale of the first page for the summary (see scoreSummaryFromUrl). */
+    private showScoreSummary(page: PageNode) {
+        const question = page.questions[0];
+        const wrapper = page.elements?.[0];
+        if (!wrapper) return;
+        mountScoreSummary({
+            wrapper,
+            ref: question.ref,
+            max: question.assets?.max ? Number(question.assets.max) : 10,
+            language: this.lang(),
+            // Same session: the API keeps the latest answer of each question.
+            onChange: () => this.queueScoreSave(),
+        });
+    }
+
+    /** Saves the answers of the page on screen without leaving it, one save after another. */
+    private queueScoreSave() {
+        const previous = this.scoreSavePending ?? Promise.resolve();
+        const save = previous.then(async () => {
+            try {
+                this.answer();
+                if (this.invalidEmail) return;
+                const id = await this.pushAnswers(false);
+                if (id) {
+                    this.id = id;
+                    this.rememberSession();
+                }
+            } catch (e) {
+                this.log.err(e);
+            }
+        });
+        this.scoreSavePending = save;
+        void save.then(() => {
+            if (this.scoreSavePending === save) this.scoreSavePending = null;
+        });
     }
 
     /**
@@ -837,6 +901,9 @@ export class Form {
         // "Next" pressed while a picked option was about to auto-advance
         cancelAutoAdvance(questionContainer);
         this.sending = true;
+        // DD-1372: the score of the link is still being saved: wait, so this
+        // page goes to the same session.
+        if (this.scoreSavePending) await this.scoreSavePending;
 
         try {
             if (profile) this.feedback.profile = [...this.feedback.profile, ...profile];

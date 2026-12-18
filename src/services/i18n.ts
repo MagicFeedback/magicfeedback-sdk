@@ -19,6 +19,9 @@
  */
 
 const EN = {
+    "score.chosen": "You have chosen {n} out of {max}.",
+    "score.change": "Change answer",
+    "score.keep": "Keep {n}",
     // Input placeholders
     "placeholder.answer": "Write your answer here...",
     "placeholder.number": "Write your number here...",
@@ -106,6 +109,9 @@ export type TranslationKey = keyof typeof EN;
 type Locale = Partial<Record<TranslationKey, string>>;
 
 const ES: Locale = {
+    "score.chosen": "Has elegido {n} de {max}.",
+    "score.change": "Cambiar respuesta",
+    "score.keep": "Mantener {n}",
     "placeholder.answer": "Escribe tu respuesta aquí...",
     "placeholder.number": "Escribe tu número aquí...",
     "placeholder.email": "Escribe tu correo electrónico aquí...",
@@ -166,6 +172,9 @@ const ES: Locale = {
 };
 
 const DE: Locale = {
+    "score.chosen": "Sie haben {n} von {max} gewählt.",
+    "score.change": "Antwort ändern",
+    "score.keep": "{n} behalten",
     "placeholder.answer": "Schreiben Sie hier Ihre Antwort...",
     "placeholder.number": "Geben Sie hier Ihre Zahl ein...",
     "placeholder.email": "Geben Sie hier Ihre E-Mail-Adresse ein...",
@@ -226,6 +235,9 @@ const DE: Locale = {
 };
 
 const FR: Locale = {
+    "score.chosen": "Vous avez choisi {n} sur {max}.",
+    "score.change": "Modifier la réponse",
+    "score.keep": "Garder {n}",
     "placeholder.answer": "Écrivez votre réponse ici...",
     "placeholder.number": "Écrivez votre nombre ici...",
     "placeholder.email": "Écrivez votre e-mail ici...",
@@ -286,6 +298,9 @@ const FR: Locale = {
 };
 
 const PT: Locale = {
+    "score.chosen": "Escolheu {n} em {max}.",
+    "score.change": "Alterar resposta",
+    "score.keep": "Manter {n}",
     "placeholder.answer": "Escreva sua resposta aqui...",
     "placeholder.number": "Escreva seu número aqui...",
     "placeholder.email": "Escreva seu e-mail aqui...",
@@ -346,6 +361,9 @@ const PT: Locale = {
 };
 
 const DA: Locale = {
+    "score.chosen": "Du har valgt {n} ud af {max}.",
+    "score.change": "Ændr svar",
+    "score.keep": "Behold {n}",
     "placeholder.answer": "Skriv dit svar her...",
     "placeholder.number": "Skriv dit nummer her...",
     "placeholder.email": "Skriv din e-mail her...",
@@ -406,6 +424,9 @@ const DA: Locale = {
 };
 
 const FI: Locale = {
+    "score.chosen": "Valitsit {n} / {max}.",
+    "score.change": "Muuta vastausta",
+    "score.keep": "Pidä {n}",
     "placeholder.answer": "Kirjoita vastauksesi tähän...",
     "placeholder.number": "Kirjoita numerosi tähän...",
     "placeholder.email": "Kirjoita sähköpostiosoitteesi tähän...",
@@ -466,6 +487,9 @@ const FI: Locale = {
 };
 
 const NO: Locale = {
+    "score.chosen": "Du har valgt {n} av {max}.",
+    "score.change": "Endre svar",
+    "score.keep": "Behold {n}",
     "placeholder.answer": "Skriv svaret ditt her...",
     "placeholder.number": "Skriv nummeret ditt her...",
     "placeholder.email": "Skriv e-posten din her...",
@@ -526,6 +550,9 @@ const NO: Locale = {
 };
 
 const SV: Locale = {
+    "score.chosen": "Du har valt {n} av {max}.",
+    "score.change": "Ändra svar",
+    "score.keep": "Behåll {n}",
     "placeholder.answer": "Skriv ditt svar här...",
     "placeholder.number": "Skriv ditt nummer här...",
     "placeholder.email": "Skriv din e-post här...",
@@ -586,6 +613,9 @@ const SV: Locale = {
 };
 
 const AR: Locale = {
+    "score.chosen": "اخترت {n} من {max}.",
+    "score.change": "تغيير الإجابة",
+    "score.keep": "الاحتفاظ بـ {n}",
     "placeholder.answer": "اكتب إجابتك هنا...",
     "placeholder.number": "اكتب رقمك هنا...",
     "placeholder.email": "اكتب بريدك الإلكتروني هنا...",
@@ -646,6 +676,9 @@ const AR: Locale = {
 };
 
 const BN: Locale = {
+    "score.chosen": "আপনি {max}-এর মধ্যে {n} বেছে নিয়েছেন।",
+    "score.change": "উত্তর পরিবর্তন করুন",
+    "score.keep": "{n} রাখুন",
     "placeholder.answer": "এখানে আপনার উত্তর লিখুন...",
     "placeholder.number": "এখানে আপনার সংখ্যা লিখুন...",
     "placeholder.email": "এখানে আপনার ইমেইল লিখুন...",
@@ -708,6 +741,9 @@ const BN: Locale = {
 // Partial locales: only the keys these languages already had. Everything else
 // falls back to English, exactly as it did before this module existed.
 const IT: Locale = {
+    "score.chosen": "Hai scelto {n} su {max}.",
+    "score.change": "Cambia risposta",
+    "score.keep": "Mantieni {n}",
     "placeholder.answer": "Scrivi qui la tua risposta...",
     "placeholder.number": "Scrivi qui il numero...",
     "placeholder.email": "Scrivi qui la tua email...",
@@ -768,6 +804,9 @@ const IT: Locale = {
 };
 
 const NL: Locale = {
+    "score.chosen": "U heeft {n} van de {max} gekozen.",
+    "score.change": "Antwoord wijzigen",
+    "score.keep": "{n} behouden",
     "placeholder.answer": "Typ hier je antwoord...",
     "placeholder.number": "Typ hier je getal...",
     "placeholder.email": "Typ hier je e-mailadres...",
@@ -828,6 +867,9 @@ const NL: Locale = {
 };
 
 const PL: Locale = {
+    "score.chosen": "Wybrano {n} z {max}.",
+    "score.change": "Zmień odpowiedź",
+    "score.keep": "Zostaw {n}",
     "placeholder.answer": "Wpisz tutaj swoją odpowiedź...",
     "placeholder.number": "Wpisz tutaj liczbę...",
     "placeholder.email": "Wpisz tutaj swój adres e-mail...",
@@ -888,6 +930,9 @@ const PL: Locale = {
 };
 
 const BG: Locale = {
+    "score.chosen": "Избрахте {n} от {max}.",
+    "score.change": "Промяна на отговора",
+    "score.keep": "Запази {n}",
     "placeholder.answer": "Напишете отговора си тук...",
     "placeholder.number": "Напишете числото тук...",
     "placeholder.email": "Напишете имейла си тук...",
@@ -948,6 +993,9 @@ const BG: Locale = {
 };
 
 const CS: Locale = {
+    "score.chosen": "Zvolili jste {n} z {max}.",
+    "score.change": "Změnit odpověď",
+    "score.keep": "Ponechat {n}",
     "placeholder.answer": "Sem napište svou odpověď...",
     "placeholder.number": "Sem napište číslo...",
     "placeholder.email": "Sem napište svůj e-mail...",
@@ -1008,6 +1056,9 @@ const CS: Locale = {
 };
 
 const EL: Locale = {
+    "score.chosen": "Επιλέξατε {n} από {max}.",
+    "score.change": "Αλλαγή απάντησης",
+    "score.keep": "Διατήρηση {n}",
     "placeholder.answer": "Γράψτε την απάντησή σας εδώ...",
     "placeholder.number": "Γράψτε τον αριθμό εδώ...",
     "placeholder.email": "Γράψτε το email σας εδώ...",
@@ -1068,6 +1119,9 @@ const EL: Locale = {
 };
 
 const ET: Locale = {
+    "score.chosen": "Valisite {n} {max}-st.",
+    "score.change": "Muuda vastust",
+    "score.keep": "Jäta {n}",
     "placeholder.answer": "Kirjuta oma vastus siia...",
     "placeholder.number": "Kirjuta number siia...",
     "placeholder.email": "Kirjuta oma e-posti aadress siia...",
@@ -1128,6 +1182,9 @@ const ET: Locale = {
 };
 
 const GA: Locale = {
+    "score.chosen": "Roghnaigh tú {n} as {max}.",
+    "score.change": "Athraigh an freagra",
+    "score.keep": "Coinnigh {n}",
     "placeholder.answer": "Scríobh d'fhreagra anseo...",
     "placeholder.number": "Scríobh an uimhir anseo...",
     "placeholder.email": "Scríobh do sheoladh ríomhphoist anseo...",
@@ -1188,6 +1245,9 @@ const GA: Locale = {
 };
 
 const HR: Locale = {
+    "score.chosen": "Odabrali ste {n} od {max}.",
+    "score.change": "Promijeni odgovor",
+    "score.keep": "Zadrži {n}",
     "placeholder.answer": "Ovdje upišite svoj odgovor...",
     "placeholder.number": "Ovdje upišite broj...",
     "placeholder.email": "Ovdje upišite svoju e-adresu...",
@@ -1248,6 +1308,9 @@ const HR: Locale = {
 };
 
 const HU: Locale = {
+    "score.chosen": "Ön {max} közül {n}-t választotta.",
+    "score.change": "Válasz módosítása",
+    "score.keep": "{n} megtartása",
     "placeholder.answer": "Írja ide a válaszát...",
     "placeholder.number": "Írja ide a számot...",
     "placeholder.email": "Írja ide az e-mail-címét...",
@@ -1308,6 +1371,9 @@ const HU: Locale = {
 };
 
 const LT: Locale = {
+    "score.chosen": "Pasirinkote {n} iš {max}.",
+    "score.change": "Keisti atsakymą",
+    "score.keep": "Palikti {n}",
     "placeholder.answer": "Įrašykite savo atsakymą čia...",
     "placeholder.number": "Įrašykite skaičių čia...",
     "placeholder.email": "Įrašykite savo el. pašto adresą čia...",
@@ -1368,6 +1434,9 @@ const LT: Locale = {
 };
 
 const LV: Locale = {
+    "score.chosen": "Jūs izvēlējāties {n} no {max}.",
+    "score.change": "Mainīt atbildi",
+    "score.keep": "Paturēt {n}",
     "placeholder.answer": "Ierakstiet savu atbildi šeit...",
     "placeholder.number": "Ierakstiet skaitli šeit...",
     "placeholder.email": "Ierakstiet savu e-pasta adresi šeit...",
@@ -1428,6 +1497,9 @@ const LV: Locale = {
 };
 
 const MT: Locale = {
+    "score.chosen": "Għażilt {n} minn {max}.",
+    "score.change": "Biddel it-tweġiba",
+    "score.keep": "Żomm {n}",
     "placeholder.answer": "Ikteb it-tweġiba tiegħek hawn...",
     "placeholder.number": "Ikteb in-numru tiegħek hawn...",
     "placeholder.email": "Ikteb l-email tiegħek hawn...",
@@ -1488,6 +1560,9 @@ const MT: Locale = {
 };
 
 const RO: Locale = {
+    "score.chosen": "Ați ales {n} din {max}.",
+    "score.change": "Schimbă răspunsul",
+    "score.keep": "Păstrează {n}",
     "placeholder.answer": "Scrieți răspunsul aici...",
     "placeholder.number": "Scrieți numărul aici...",
     "placeholder.email": "Scrieți adresa de e-mail aici...",
@@ -1548,6 +1623,9 @@ const RO: Locale = {
 };
 
 const SK: Locale = {
+    "score.chosen": "Zvolili ste {n} z {max}.",
+    "score.change": "Zmeniť odpoveď",
+    "score.keep": "Ponechať {n}",
     "placeholder.answer": "Sem napíšte svoju odpoveď...",
     "placeholder.number": "Sem napíšte číslo...",
     "placeholder.email": "Sem napíšte svoj e-mail...",
@@ -1608,6 +1686,9 @@ const SK: Locale = {
 };
 
 const SL: Locale = {
+    "score.chosen": "Izbrali ste {n} od {max}.",
+    "score.change": "Spremeni odgovor",
+    "score.keep": "Obdrži {n}",
     "placeholder.answer": "Tukaj vpišite svoj odgovor...",
     "placeholder.number": "Tukaj vpišite število...",
     "placeholder.email": "Tukaj vpišite svoj e-poštni naslov...",
@@ -1668,6 +1749,9 @@ const SL: Locale = {
 };
 
 const CA: Locale = {
+    "score.chosen": "Has triat {n} de {max}.",
+    "score.change": "Canvia la resposta",
+    "score.keep": "Mantén {n}",
     "placeholder.answer": "Escriu la teva resposta aquí...",
     "placeholder.number": "Escriu el teu número aquí...",
     "placeholder.email": "Escriu el teu correu electrònic aquí...",
