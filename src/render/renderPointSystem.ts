@@ -88,6 +88,7 @@ export const renderPointSystem: QuestionRenderer = ({
         const itemLabel = document.createElement("label");
         itemLabel.textContent = option;
         itemLabel.style.fontSize = "15px";
+        itemLabel.style.textAlign = "start";
         item.appendChild(itemLabel);
 
         const inputContainer = document.createElement("span");
@@ -109,9 +110,14 @@ export const renderPointSystem: QuestionRenderer = ({
         itemInput.style.margin = "0 5px";
         itemInput.autofocus = index === 0;
 
+        // Body size of its own: it inherited a heading-like size, so "Hours" was huge.
         const percentSymbol = document.createElement("span");
+        percentSymbol.classList.add("magicfeedback-point-system-unit");
         percentSymbol.textContent = unit;
-        percentSymbol.style.color = "var(--mf-text-strong, #000)";
+        percentSymbol.style.fontSize = "15px";
+        percentSymbol.style.fontWeight = "400";
+        percentSymbol.style.whiteSpace = "nowrap";
+        percentSymbol.style.color = "var(--mf-text-secondary, #555)";
 
         itemInput.addEventListener("input", () => {
             // Going over the total clamps this field to what is left (never
