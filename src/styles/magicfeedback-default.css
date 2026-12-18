@@ -3050,61 +3050,55 @@
 }
 
 /* ========================================
-   DD-1372: score of an email link, as a summary with a button to change it
+   DD-1372: score of an email link, with a drop down to change it
    ======================================== */
 .magicfeedback-score-summary {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 12px;
-    padding: 12px 14px;
-    border-radius: var(--mf-radius-md, 8px);
-    background: var(--mf-primary-light);
+    margin: 0 0 16px;
     color: var(--mf-text-primary);
+    text-align: start;
 }
 
 .magicfeedback-score-summary-text {
     display: inline-flex;
     align-items: center;
-    gap: 9px;
+    flex-wrap: wrap;
+    gap: 8px;
     font-size: var(--mf-font-size-md, 15px);
 }
 
-.magicfeedback-score-summary-text svg {
-    color: var(--mf-primary);
-    flex: none;
+.magicfeedback-score-select-wrap {
+    position: relative;
+    display: inline-flex;
 }
 
-.magicfeedback-score-change,
-.magicfeedback-score-keep {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 8px 15px;
+.magicfeedback-score-select-wrap::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: 11px;
+    width: 6px;
+    height: 6px;
+    border-right: 2px solid var(--mf-text-secondary);
+    border-bottom: 2px solid var(--mf-text-secondary);
+    transform: translateY(-70%) rotate(45deg);
+    pointer-events: none;
+}
+
+.magicfeedback-score-select {
+    appearance: none;
+    -webkit-appearance: none;
+    min-width: 64px;
+    padding: 6px 30px 6px 12px;
     border: 1px solid var(--mf-border);
-    border-radius: 999px;
-    background: transparent;
+    border-radius: var(--mf-radius-md, 8px);
+    background: var(--mf-surface);
     color: var(--mf-text-primary);
     font: inherit;
-    font-size: var(--mf-font-size-sm, 13px);
     font-weight: 600;
     cursor: pointer;
 }
 
-.magicfeedback-score-change:hover,
-.magicfeedback-score-keep:hover {
-    background: var(--mf-bg-hover);
-}
-
-.magicfeedback-score-change:focus-visible,
-.magicfeedback-score-keep:focus-visible {
+.magicfeedback-score-select:focus-visible {
     outline: 2px solid var(--mf-border-focus);
     outline-offset: 2px;
-}
-
-.magicfeedback-score-edit-actions {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: 12px;
 }

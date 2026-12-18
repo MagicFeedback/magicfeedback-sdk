@@ -9,9 +9,9 @@ import {AUTO_ADVANCE_DELAY_MS} from "../src/utils/autoAdvance";
 
 /**
  * DD-1372: with `style.emailScoreSummary` on, a score link
- * (`?<ref>=N&autoadvance=true`) opens on "You have chosen N out of M" with a
- * button to change it. The score is stored on open, a change goes to the same
- * session, and "Next" goes on with the questions that follow the new score.
+ * (`?<ref>=N&autoadvance=true`) skips the rating page as before, and the next
+ * page opens with "You have chosen [N] out of M." and a drop down. A new pick
+ * is saved at once on the same session; the page on screen stays (MVP).
  */
 
 const question = (id: string, type: FEEDBACKAPPANSWERTYPE, position: number, assets: any = {}): NativeQuestion => ({
@@ -48,22 +48,28 @@ const shownRefs = () => Array.from(new Set(
 const afterDelay = () => new Promise((r) => setTimeout(r, AUTO_ADVANCE_DELAY_MS + 50));
 const openWith = (search: string) => window.history.replaceState({}, "", `/${search}`);
 const summary = () => document.querySelector(".magicfeedback-score-summary") as HTMLElement | null;
-const scale = () => document.querySelector(".magicfeedback-rating-number") as HTMLElement;
-const pick = (value: string) => {
-    const input = document.querySelector(`input[name="q1"][value="${value}"]`) as HTMLInputElement;
-    input.checked = true;
-    input.dispatchEvent(new Event("change", {bubbles: true}));
+const select = () => document.querySelector(".magicfeedback-score-select") as HTMLSelectElement;
+const choose = async (value: string) => {
+    select().value = value;
+    select().dispatchEvent(new Event("change", {bubbles: true}));
+    await new Promise((r) => setTimeout(r, 20));
 };
-const saved = () => sendSpy.mock.calls.map((call: any) => JSON.stringify(call));
+// Bodies as they were sent (the form reuses its feedback object afterwards).
+let bodies: any[] = [];
+const saved = () => bodies.map((body) => JSON.stringify(body));
 let sendSpy: ReturnType<typeof jest.spyOn>;
 
-describe("email score summary (DD-1372)", () => {
+describe("email score drop down (DD-1372)", () => {
     let logSpy: ReturnType<typeof jest.spyOn>;
 
     beforeEach(() => {
         document.body.innerHTML = '<div id="form-container"></div>';
         logSpy = jest.spyOn(console, "log").mockImplementation(() => {});
-        sendSpy = jest.spyOn(requestService, "sendFeedback").mockResolvedValue("session-1" as never);
+        bodies = [];
+        sendSpy = jest.spyOn(requestService, "sendFeedback").mockImplementation((async (_url: string, body: any) => {
+            bodies.push(JSON.parse(JSON.stringify(body)));
+            return "session-1";
+        }) as any);
     });
 
     afterEach(() => {
@@ -72,70 +78,68 @@ describe("email score summary (DD-1372)", () => {
         openWith("");
     });
 
-    test("a score link shows the summary instead of the scale and stores the score on open", async () => {
-        openWith("?q1=3&autoadvance=true");
-        const seen: any[] = [];
-        const form = setupForm({emailScoreSummary: true}, {onLoadedEvent: (res: any) => seen.push(res)});
-        await (form as any).generateForm("open");
-        await afterDelay();
-
-        expect(summary()!.textContent).toContain("You have chosen 3 out of 5.");
-        expect(summary()!.style.display).toBe("");
-        expect(scale().style.display).toBe("none");
-        expect(shownRefs()).toEqual(["q1"]);
-        expect(seen[0]).toMatchObject({loading: false, autoAdvancing: false});
-        expect(sendSpy).toHaveBeenCalledTimes(1);
-        expect(saved()[0]).toContain('"key":"q1","value":["3"]');
-    });
-
-    test("changing the score updates the same session and stays on the page", async () => {
-        openWith("?q1=3&autoadvance=true");
-        const form = setupForm({emailScoreSummary: true});
-        await (form as any).generateForm("open");
-        await afterDelay();
-
-        (document.querySelector(".magicfeedback-score-change") as HTMLButtonElement).click();
-        expect(scale().style.display).toBe("");
-        expect(summary()!.style.display).toBe("none");
-
-        pick("5");
-        await afterDelay();
-
-        expect(summary()!.textContent).toContain("You have chosen 5 out of 5.");
-        expect(scale().style.display).toBe("none");
-        expect(shownRefs()).toEqual(["q1"]);
-        expect(sendSpy).toHaveBeenCalledTimes(2);
-        expect(saved()[1]).toContain('"key":"q1","value":["5"]');
-        expect(sendSpy.mock.calls[1][1]).toMatchObject({sessionId: "session-1"});
-    });
-
-    test("picking the same number again sends nothing new", async () => {
+    test("the score link skips the rating page and the next page shows the score with a drop down", async () => {
         openWith("?q1=3&autoadvance=true");
         await (setupForm({emailScoreSummary: true}) as any).generateForm("open");
         await afterDelay();
 
-        (document.querySelector(".magicfeedback-score-change") as HTMLButtonElement).click();
-        pick("3");
-        await afterDelay();
-
+        expect(shownRefs()).toEqual(["q2"]);
+        expect(summary()!.textContent).toContain("You have chosen");
+        expect(summary()!.textContent).toContain("out of 5.");
+        expect(select().value).toBe("3");
+        expect(Array.from(select().options).map((o) => o.value)).toEqual(["1", "2", "3", "4", "5"]);
         expect(sendSpy).toHaveBeenCalledTimes(1);
-        expect(scale().style.display).toBe("none");
+        expect(saved()[0]).toContain('"key":"q1","value":["3"]');
     });
 
-    test("Next goes on with the new score, in the same session", async () => {
+    test("a new pick is saved at once on the same session and the page stays", async () => {
+        openWith("?q1=3&autoadvance=true");
+        await (setupForm({emailScoreSummary: true}) as any).generateForm("open");
+        await afterDelay();
+
+        await choose("5");
+
+        expect(shownRefs()).toEqual(["q2"]);
+        expect(sendSpy).toHaveBeenCalledTimes(2);
+        expect(bodies[1]).toMatchObject({sessionId: "session-1", completed: false});
+        expect(bodies[1].feedback.answers).toEqual([{key: "q1", value: ["5"]}]);
+    });
+
+    test("the same number again sends nothing", async () => {
+        openWith("?q1=3&autoadvance=true");
+        await (setupForm({emailScoreSummary: true}) as any).generateForm("open");
+        await afterDelay();
+
+        await choose("3");
+
+        expect(sendSpy).toHaveBeenCalledTimes(1);
+    });
+
+    test("Next sends the page's own answer on the same session", async () => {
         openWith("?q1=3&autoadvance=true");
         const form = setupForm({emailScoreSummary: true});
         await (form as any).generateForm("open");
         await afterDelay();
-        (document.querySelector(".magicfeedback-score-change") as HTMLButtonElement).click();
-        pick("4");
-        await afterDelay();
+        await choose("4");
 
+        (document.querySelector('input[name="q2"]') as HTMLInputElement).value = "because";
         await form.send();
 
-        expect(shownRefs()).toEqual(["q2"]);
-        expect(saved()[saved().length - 1]).toContain('"key":"q1","value":["4"]');
-        expect(sendSpy.mock.calls[sendSpy.mock.calls.length - 1][1]).toMatchObject({sessionId: "session-1"});
+        expect(bodies[2]).toMatchObject({sessionId: "session-1"});
+        expect(bodies[2].feedback.answers).toEqual([{key: "q2", value: ["because"]}]);
+    });
+
+    test("Back shows the rating page with the new score", async () => {
+        openWith("?q1=3&autoadvance=true");
+        const form = setupForm({emailScoreSummary: true});
+        await (form as any).generateForm("open");
+        await afterDelay();
+        await choose("4");
+
+        await form.back();
+
+        const checked = document.querySelector('input[name="q1"]:checked') as HTMLInputElement;
+        expect(checked.value).toBe("4");
     });
 
     test("setting off: the score link is sent on its own, as before", async () => {
