@@ -48,10 +48,12 @@ const shownRefs = () => Array.from(new Set(
 const afterDelay = () => new Promise((r) => setTimeout(r, AUTO_ADVANCE_DELAY_MS + 50));
 const openWith = (search: string) => window.history.replaceState({}, "", `/${search}`);
 const summary = () => document.querySelector(".magicfeedback-score-summary") as HTMLElement | null;
-const select = () => document.querySelector(".magicfeedback-score-select") as HTMLSelectElement;
+const change = () => document.querySelector(".magicfeedback-score-change") as HTMLButtonElement;
+const list = () => document.querySelector(".magicfeedback-score-options") as HTMLElement;
+const option = (value: string) => document.querySelector(`.magicfeedback-score-option[data-value="${value}"]`) as HTMLElement;
 const choose = async (value: string) => {
-    select().value = value;
-    select().dispatchEvent(new Event("change", {bubbles: true}));
+    change().click();
+    option(value).click();
     await new Promise((r) => setTimeout(r, 20));
 };
 // Bodies as they were sent (the form reuses its feedback object afterwards).
@@ -84,10 +86,15 @@ describe("email score drop down (DD-1372)", () => {
         await afterDelay();
 
         expect(shownRefs()).toEqual(["q2"]);
-        expect(summary()!.textContent).toContain("You have chosen");
-        expect(summary()!.textContent).toContain("out of 5.");
-        expect(select().value).toBe("3");
-        expect(Array.from(select().options).map((o) => o.value)).toEqual(["1", "2", "3", "4", "5"]);
+        expect(summary()!.textContent).toContain("Your rating:3 out of 5");
+        expect(summary()!.textContent).toContain("Change answer");
+        expect(list().hidden).toBe(true);
+        change().click();
+        expect(list().hidden).toBe(false);
+        expect(change().getAttribute("aria-expanded")).toBe("true");
+        expect(Array.from(list().querySelectorAll("[role=option]")).map((o) => (o as HTMLElement).dataset.value))
+            .toEqual(["1", "2", "3", "4", "5"]);
+        expect(option("3").getAttribute("aria-selected")).toBe("true");
         expect(sendSpy).toHaveBeenCalledTimes(1);
         expect(saved()[0]).toContain('"key":"q1","value":["3"]');
     });
@@ -99,6 +106,9 @@ describe("email score drop down (DD-1372)", () => {
 
         await choose("5");
 
+        expect(list().hidden).toBe(true);
+        expect(summary()!.textContent).toContain("5 out of 5");
+        expect(option("5").getAttribute("aria-selected")).toBe("true");
         expect(shownRefs()).toEqual(["q2"]);
         expect(sendSpy).toHaveBeenCalledTimes(2);
         expect(bodies[1]).toMatchObject({sessionId: "session-1", completed: false});
@@ -140,6 +150,50 @@ describe("email score drop down (DD-1372)", () => {
 
         const checked = document.querySelector('input[name="q1"]:checked') as HTMLInputElement;
         expect(checked.value).toBe("4");
+    });
+
+    test("keyboard: arrows move, Enter picks, Escape closes", async () => {
+        openWith("?q1=3&autoadvance=true");
+        await (setupForm({emailScoreSummary: true}) as any).generateForm("open");
+        await afterDelay();
+
+        change().click();
+        expect(document.activeElement).toBe(option("3"));
+        list().dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowDown", bubbles: true}));
+        expect(document.activeElement).toBe(option("4"));
+        list().dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}));
+        await new Promise((r) => setTimeout(r, 20));
+        expect(summary()!.textContent).toContain("4 out of 5");
+        expect(document.activeElement).toBe(change());
+
+        change().click();
+        list().dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+        expect(list().hidden).toBe(true);
+        expect(sendSpy).toHaveBeenCalledTimes(2);
+    });
+
+    test("the end labels of the scale show next to the lowest and highest number", async () => {
+        openWith("?q1=3&autoadvance=true");
+        const form = setupForm({emailScoreSummary: true});
+        const q1 = (form as any).formData.questions[0];
+        q1.assets = {...q1.assets, minPlaceholder: "Very unhappy", maxPlaceholder: "Very happy"};
+        await (form as any).generateForm("open");
+        await afterDelay();
+
+        expect(option("1").textContent).toContain("Very unhappy");
+        expect(option("5").textContent).toContain("Very happy");
+        expect(option("3").textContent).toBe("3");
+    });
+
+    test("a click outside closes the list without a change", async () => {
+        openWith("?q1=3&autoadvance=true");
+        await (setupForm({emailScoreSummary: true}) as any).generateForm("open");
+        await afterDelay();
+
+        change().click();
+        document.body.dispatchEvent(new Event("pointerdown", {bubbles: true}));
+        expect(list().hidden).toBe(true);
+        expect(sendSpy).toHaveBeenCalledTimes(1);
     });
 
     test("setting off: the score link is sent on its own, as before", async () => {
