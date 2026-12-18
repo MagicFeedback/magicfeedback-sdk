@@ -6,6 +6,10 @@ We recommend keeping your SDK up-to-date to benefit from the latest features, bu
 
 Please refer to the specific version number for detailed information.
 
+## 🚀 [2.2.66] - 2026-12-18
+- **Change (DD-1372):** the email score is now shown on the follow-up page, as asked. With `style.emailScoreSummary` on, a score link (`?<ref>=N&autoadvance=true`, number rating alone on its page) skips the rating page as before, and the next page opens with "You have chosen [N ▾] out of M." on top. Picking another number in the drop down saves it at once on the same session, with no confirmation. The page on screen stays as it is (MVP: the follow-up question does not change with the new score); Back shows the new score. Removed the 2.2.64 summary page, its "Change answer" / "Keep" buttons and the strings `score.change`, `score.keep`. New CSS `.magicfeedback-score-select`.
+- **Tests:** `test/scoreSummary.form.test.ts`.
+
 ## 🚀 [2.2.65] - 2026-12-18
 - **Fix (POINT_SYSTEM, DD-1107):** the unit next to each field ("Hours") had no size of its own and inherited a very large one; it now has the class `magicfeedback-point-system-unit`, body size and the secondary text colour. The option name is aligned to the start. "%" questions look as before.
 

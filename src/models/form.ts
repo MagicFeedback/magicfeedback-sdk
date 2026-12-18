@@ -22,7 +22,7 @@ import {detectSurveyLang, toBaseAnswers} from "../services/surveyLang";
 import {armGhostTapGuard} from "../utils/ghostTapGuard";
 import {focusFirstTextQuestion} from "../utils/autofocus";
 import {answeredInput, autoAdvanceRequested, cancelAutoAdvance} from "../utils/autoAdvance";
-import {mountScoreSummary} from "../render/scoreSummary";
+import {mountScorePicker} from "../render/scoreSummary";
 import {SubmitError} from "../services/submitErrors";
 import {routeValuesFor} from "../utils/booleanAnswer";
 import {answersFor, prefillPage} from "../utils/prefill";
@@ -137,6 +137,8 @@ export class Form {
     // DD-1372: the score of the link is saved and shown as a summary; this is
     // the save in flight, so "Next" waits for it and stays on the same session.
     private scoreSavePending: Promise<void> | null = null;
+    /** DD-1372: the score of the link, shown with a drop down on the next page. */
+    private urlScore: {ref: string; value: string; min: number; max: number; page: PageNode; shown: boolean} | null = null;
 
     /**
      *
@@ -597,9 +599,8 @@ export class Form {
 
             // A Quick answer link sends this page straight away: it stays hidden
             // so the visitor lands on the next one instead of seeing it flash.
-            const scoreSummary = !this.resumed && !behindWelcome && this.scoreSummaryFromUrl(questionContainer, page);
-            if (scoreSummary) this.showScoreSummary(page);
-            const autoAdvancing = !scoreSummary && !this.resumed && this.autoAdvanceFromUrl(questionContainer, page);
+            const autoAdvancing = !this.resumed && this.autoAdvanceFromUrl(questionContainer, page);
+            if (autoAdvancing) this.urlScore = this.scoreFromUrl(questionContainer, page);
             if (autoAdvancing || behindWelcome) questionContainer.style.visibility = "hidden";
 
             // Send the data to manage loadings and progress
@@ -620,8 +621,6 @@ export class Form {
                 await this.autoSend();
                 return;
             }
-            // DD-1372: the score of the link is stored now, as a Quick answer link does.
-            if (scoreSummary) this.queueScoreSave();
             // Rendered out of sight only to be replaced by the welcome message.
             if (behindWelcome) return;
             this.autofocusAfterRender(trigger);
@@ -655,46 +654,61 @@ export class Form {
     }
 
     /**
-     * DD-1372: the survey asks for it (`style.emailScoreSummary`), the link
-     * carries the score of a number rating (`?<ref>=N&autoadvance=true`) and
-     * it is the only question of the first page. The page then shows "You
-     * have chosen N out of M" with a button to change it, in place of the
-     * scale, and is not sent on its own.
+     * DD-1372: the survey asks for it (`style.emailScoreSummary`) and the
+     * link's auto-advanced page is a number rating: keep its score, so the
+     * next page can show it with a drop down to change it.
      * @private
      */
-    private scoreSummaryFromUrl(questionContainer: HTMLElement, page: PageNode): boolean {
-        if (this.formData?.style?.emailScoreSummary !== true) return false;
-        if (this.urlAutoAdvanceChecked || !autoAdvanceRequested()) return false;
-        if (page.questions.length !== 1) return false;
+    private scoreFromUrl(questionContainer: HTMLElement, page: PageNode) {
+        if (this.formData?.style?.emailScoreSummary !== true) return null;
         const question = page.questions[0];
-        if (question.type !== FEEDBACKAPPANSWERTYPE.RATING_NUMBER) return false;
-        if (!answeredInput(questionContainer, question.ref)) return false;
-        this.urlAutoAdvanceChecked = true;
-        return true;
+        if (question?.type !== FEEDBACKAPPANSWERTYPE.RATING_NUMBER) return null;
+        const input = answeredInput(questionContainer, question.ref);
+        if (!input) return null;
+        const min = question.assets?.min !== undefined && question.assets?.min !== null ? Number(question.assets.min) : 1;
+        const max = question.assets?.max ? Number(question.assets.max) : 10;
+        return {ref: question.ref, value: input.value, min, max, page, shown: false};
     }
 
-    /** Swaps the scale of the first page for the summary (see scoreSummaryFromUrl). */
-    private showScoreSummary(page: PageNode) {
-        const question = page.questions[0];
-        const wrapper = page.elements?.[0];
-        if (!wrapper) return;
-        mountScoreSummary({
-            wrapper,
-            ref: question.ref,
-            max: question.assets?.max ? Number(question.assets.max) : 10,
+    /** DD-1372: "You have chosen [N] out of M." on top of the first page after the score. */
+    private showUrlScore(form: HTMLElement) {
+        const score = this.urlScore;
+        if (!score || score.shown) return;
+        score.shown = true;
+        mountScorePicker({
+            container: form,
+            ref: score.ref,
+            value: score.value,
+            min: score.min,
+            max: score.max,
             language: this.lang(),
-            // Same session: the API keeps the latest answer of each question.
-            onChange: () => this.queueScoreSave(),
+            onChange: (value) => this.changeUrlScore(value),
         });
     }
 
-    /** Saves the answers of the page on screen without leaving it, one save after another. */
-    private queueScoreSave() {
+    /**
+     * DD-1372: a new score from the drop down is saved at once on the same
+     * session (the API keeps the latest answer of each question). The page on
+     * screen stays as it is (MVP); the rating page remembers the new value,
+     * so Back and later conditions see it.
+     */
+    private changeUrlScore(value: string) {
+        const score = this.urlScore;
+        if (!score) return;
+        score.value = value;
+        const answer: NativeAnswer = {key: score.ref, value: [value]};
+        score.page.setAnswer([answer]);
+        score.page.elements?.forEach((element) => {
+            element.querySelectorAll<HTMLInputElement>(".magicfeedback-input").forEach((input) => {
+                if (input.name === score.ref && input.type === "radio") input.checked = input.value === value;
+            });
+        });
+
         const previous = this.scoreSavePending ?? Promise.resolve();
         const save = previous.then(async () => {
+            const pageAnswers = this.feedback.answers;
             try {
-                this.answer();
-                if (this.invalidEmail) return;
+                this.feedback.answers = [answer];
                 const id = await this.pushAnswers(false);
                 if (id) {
                     this.id = id;
@@ -702,6 +716,8 @@ export class Form {
                 }
             } catch (e) {
                 this.log.err(e);
+            } finally {
+                this.feedback.answers = pageAnswers;
             }
         });
         this.scoreSavePending = save;
@@ -1938,6 +1954,7 @@ export class Form {
         form.innerHTML = "";
 
         nextPage.elements?.forEach((element) => form.appendChild(element));
+        this.showUrlScore(form);
         armGhostTapGuard(form);
         // Prefilled options that auto-advance must not send the page by themselves.
         if (this.savedAnswers) cancelAutoAdvance(form);

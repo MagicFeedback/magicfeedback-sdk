@@ -46,8 +46,6 @@ const KEYS: TranslationKey[] = [
     "select.placeholder",
     "rating.ariaLabel",
     "score.chosen",
-    "score.change",
-    "score.keep",
     "maxDiff.best",
     "maxDiff.worst",
     "maxDiff.setProgress",
