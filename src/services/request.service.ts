@@ -50,38 +50,50 @@ export function takePreloadedInfo(requestUrl: string): any | undefined {
     }
 }
 
-export async function getForm(url: string, appId: string, publicKey: string, log: Log, lang?: string | null): Promise<FormData | any> {
-    try {
-        const requestUrl = withLangParam(url + endpoints.sdk.app_info(appId, publicKey), lang);
-        const preloaded = takePreloadedInfo(requestUrl);
-        if (preloaded !== undefined) return preloaded;
-        const response = await fetch(requestUrl, {
-            method: "GET",
-            headers: header
-        });
+/**
+ * DD-1418: the message of the error `generate()` reports when Get Survey could
+ * not be read: no network, a timeout, or a body that is not JSON (a 502 page).
+ * An API refusal (JSON with `error`) is an answer, not this.
+ */
+export const NETWORK_ERROR = "NETWORK_ERROR";
+const INFO_ATTEMPTS = 2;
+const INFO_RETRY_MS = 1000;
+const INFO_TIMEOUT_MS = 15000;
 
-        // Handle success response
-        return await response.json();
-    } catch (e) {
-        log.err(e);
+/** Get Survey, tried once more after a failure; throws NETWORK_ERROR when both fail. */
+async function readSurveyInfo(requestUrl: string, log: Log): Promise<FormData | any> {
+    for (let attempt = 1; ; attempt++) {
+        const controller = typeof AbortController === "undefined" ? undefined : new AbortController();
+        const timer = controller ? setTimeout(() => controller.abort(), INFO_TIMEOUT_MS) : undefined;
+        try {
+            const response = await fetch(requestUrl, {
+                method: "GET",
+                headers: header,
+                signal: controller?.signal,
+            });
+            return await response.json();
+        } catch (e) {
+            log.err(`Get Survey failed (attempt ${attempt} of ${INFO_ATTEMPTS})`, e);
+            if (attempt >= INFO_ATTEMPTS) throw new Error(NETWORK_ERROR);
+        } finally {
+            if (timer !== undefined) clearTimeout(timer);
+        }
+        await new Promise((resolve) => setTimeout(resolve, INFO_RETRY_MS));
     }
 }
 
-export async function getSessionForm(url: string, sessionId: string, log: Log, lang?: string | null): Promise<FormData | any> {
-    try {
-        const requestUrl = withLangParam(url + endpoints.sdk.session(sessionId), lang);
-        const preloaded = takePreloadedInfo(requestUrl);
-        if (preloaded !== undefined) return preloaded;
-        const response = await fetch(requestUrl, {
-            method: "GET",
-            headers: header
-        });
+export async function getForm(url: string, appId: string, publicKey: string, log: Log, lang?: string | null): Promise<FormData | any> {
+    const requestUrl = withLangParam(url + endpoints.sdk.app_info(appId, publicKey), lang);
+    const preloaded = takePreloadedInfo(requestUrl);
+    if (preloaded !== undefined) return preloaded;
+    return readSurveyInfo(requestUrl, log);
+}
 
-        // Handle success response
-        return await response.json();
-    } catch (e) {
-        log.err(e);
-    }
+export async function getSessionForm(url: string, sessionId: string, log: Log, lang?: string | null): Promise<FormData | any> {
+    const requestUrl = withLangParam(url + endpoints.sdk.session(sessionId), lang);
+    const preloaded = takePreloadedInfo(requestUrl);
+    if (preloaded !== undefined) return preloaded;
+    return readSurveyInfo(requestUrl, log);
 }
 
 export async function getQuestions(url: string, appId: string, publicKey: string, log: Log, lang?: string | null): Promise<NativeQuestion[]> {
