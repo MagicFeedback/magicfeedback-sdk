@@ -6,6 +6,10 @@ We recommend keeping your SDK up-to-date to benefit from the latest features, bu
 
 Please refer to the specific version number for detailed information.
 
+## 🚀 [2.2.64] - 2026-12-18
+- **Feature (DD-1372):** with the survey setting `style.emailScoreSummary` on, a score link (`?<ref>=N&autoadvance=true`, number rating alone on the first page) opens on "You have chosen N out of M." with a "Change answer" button instead of the scale. The score is stored on open, a new pick is sent to the same session (the API keeps the latest answer) and "Next" goes on with the questions that follow the new score. Setting off, no score in the link, other question types or a welcome message: nothing changes. Strings `score.chosen`, `score.change`, `score.keep` in all supported languages (machine-translated outside es, da, no, sv, fi, de, fr, pt, ca). New CSS `.magicfeedback-score-*` in `magicfeedback-default.css` (MagicSurvey copies it).
+- **Tests:** `test/scoreSummary.form.test.ts`.
+
 ## 🚀 [2.2.63] - 2026-12-17
 - **Feature (DD-1110):** random order per response. Multiple choice and Drop down options (`randomPosition`) keep one order for the whole response, also on Back and reload; the question's own list is no longer reordered in place. Drop down supports `randomPosition` (placeholder stays first, "Other" and exclusive answers stay last). Pages flagged `shuffleWithNearby` shuffle among the flagged pages next to them; the first and last page and pages with routes never move.
 
