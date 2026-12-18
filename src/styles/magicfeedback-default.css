@@ -2091,6 +2091,16 @@
     gap: var(--mf-space-sm);
 }
 
+/* Unit next to each field ("%", "Hours"): body size, secondary colour (DD-1107). */
+.magicfeedback-point-system-unit {
+    min-width: 1.5em;
+    font-size: var(--mf-font-size-base);
+    font-weight: 400;
+    line-height: 1.2;
+    color: var(--mf-text-secondary);
+    white-space: nowrap;
+}
+
 .magicfeedback-point-system-item input {
     width: 80px;
     min-width: 80px;

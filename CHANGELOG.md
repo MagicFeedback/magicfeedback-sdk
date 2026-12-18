@@ -6,6 +6,9 @@ We recommend keeping your SDK up-to-date to benefit from the latest features, bu
 
 Please refer to the specific version number for detailed information.
 
+## 🚀 [2.2.65] - 2026-12-18
+- **Fix (POINT_SYSTEM, DD-1107):** the unit next to each field ("Hours") had no size of its own and inherited a very large one; it now has the class `magicfeedback-point-system-unit`, body size and the secondary text colour. The option name is aligned to the start. "%" questions look as before.
+
 ## 🚀 [2.2.64] - 2026-12-18
 - **Feature (DD-1372):** with the survey setting `style.emailScoreSummary` on, a score link (`?<ref>=N&autoadvance=true`, number rating alone on the first page) opens on "You have chosen N out of M." with a "Change answer" button instead of the scale. The score is stored on open, a new pick is sent to the same session (the API keeps the latest answer) and "Next" goes on with the questions that follow the new score. Setting off, no score in the link, other question types or a welcome message: nothing changes. Strings `score.chosen`, `score.change`, `score.keep` in all supported languages (machine-translated outside es, da, no, sv, fi, de, fr, pt, ca). New CSS `.magicfeedback-score-*` in `magicfeedback-default.css` (MagicSurvey copies it).
 - **Tests:** `test/scoreSummary.form.test.ts`.
