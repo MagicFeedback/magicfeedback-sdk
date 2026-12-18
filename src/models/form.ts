@@ -138,7 +138,7 @@ export class Form {
     // the save in flight, so "Next" waits for it and stays on the same session.
     private scoreSavePending: Promise<void> | null = null;
     /** DD-1372: the score of the link, shown with a drop down on the next page. */
-    private urlScore: {ref: string; value: string; min: number; max: number; page: PageNode; shown: boolean} | null = null;
+    private urlScore: {ref: string; value: string; min: number; max: number; labels: Record<string, string>; page: PageNode; shown: boolean} | null = null;
 
     /**
      *
@@ -667,7 +667,15 @@ export class Form {
         if (!input) return null;
         const min = question.assets?.min !== undefined && question.assets?.min !== null ? Number(question.assets.min) : 1;
         const max = question.assets?.max ? Number(question.assets.max) : 10;
-        return {ref: question.ref, value: input.value, min, max, page, shown: false};
+        // The question's own words for its numbers (DD-1108), else its end labels.
+        const labels: Record<string, string> = {};
+        const perNumber = (question.assets as any)?.numberPlaceholders as Record<string, string> | undefined;
+        if (perNumber && Object.keys(perNumber).length) Object.assign(labels, perNumber);
+        else {
+            if (question.assets?.minPlaceholder) labels[String(min)] = question.assets.minPlaceholder;
+            if (question.assets?.maxPlaceholder) labels[String(max)] = question.assets.maxPlaceholder;
+        }
+        return {ref: question.ref, value: input.value, min, max, labels, page, shown: false};
     }
 
     /** DD-1372: "You have chosen [N] out of M." on top of the first page after the score. */
@@ -681,6 +689,7 @@ export class Form {
             value: score.value,
             min: score.min,
             max: score.max,
+            labels: score.labels,
             language: this.lang(),
             onChange: (value) => this.changeUrlScore(value),
         });
