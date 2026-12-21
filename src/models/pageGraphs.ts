@@ -1,7 +1,9 @@
 import {Page} from "./page";
 import {PageNode} from "./pageNode";
 import {NativeAnswer, FEEDBACKAPPANSWERTYPE} from "./types";
-import {ConditionType, OperatorType, PageRoute, TransitionType} from "./pageRoute";
+import {ConditionType, isParameterShowRule, OperatorType, PageRoute, TransitionType} from "./pageRoute";
+import {urlParamAnswer} from "../utils/urlParam";
+import {routeValuesFor} from "../utils/booleanAnswer";
 
 export class PageGraph {
     private nodes: Map<string, PageNode>;
@@ -18,15 +20,11 @@ export class PageGraph {
      * */
     private buildGraph(pages: Page[]) {
         pages.forEach((page) => {
-            // Sort by created date and then by type of transition (logical first)
-            if (page.integrationPageRoutes) page.integrationPageRoutes = page.integrationPageRoutes?.sort((a, b) => {
-                const aTime = new Date(a?.generatedAt || 0).getTime();
-                const bTime = new Date(b?.generatedAt || 0).getTime();
-                if (aTime !== bTime) return aTime - bTime;
-                if (a.typeCondition === 'DIRECT' && b.typeCondition !== 'DIRECT') return 1;
-                if (a.typeCondition !== 'DIRECT' && b.typeCondition === 'DIRECT') return -1;
-                return 0;
-            }) || [];
+            // Rule order (DD-483): the first route that matches wins, so they are
+            // checked in the order set in the Admin (`position`), with the DIRECT
+            // ("Otherwise") route always last. Equal positions (rules saved before
+            // the order could be changed) keep the old order: by created date.
+            if (page.integrationPageRoutes) page.integrationPageRoutes = PageGraph.sortRoutes(page.integrationPageRoutes);
 
             const node: PageNode = new PageNode(
                 page.id,
@@ -37,6 +35,24 @@ export class PageGraph {
                 page.integrationQuestions
             );
             this.nodes.set(node.id, node);
+        });
+    }
+
+    /**
+     * Routes in the order they are checked: DIRECT last, then `position`,
+     * then created date.
+     */
+    static sortRoutes(routes: PageRoute[]): PageRoute[] {
+        return [...(routes || [])].sort((a, b) => {
+            const aDirect = a.typeCondition === ConditionType.DIRECT;
+            const bDirect = b.typeCondition === ConditionType.DIRECT;
+            if (aDirect !== bDirect) return aDirect ? 1 : -1;
+            const aPos = Number(a?.position) || 0;
+            const bPos = Number(b?.position) || 0;
+            if (aPos !== bPos) return aPos - bPos;
+            const aTime = new Date(a?.generatedAt || 0).getTime();
+            const bTime = new Date(b?.generatedAt || 0).getTime();
+            return aTime - bTime;
         });
     }
 
@@ -90,6 +106,52 @@ export class PageGraph {
             return undefined;
         }
 
+        const route = this.findRoute(currentNode, answer);
+
+        // Si no hay ninguna ruta que cumpla, ir a la siguiente página por posición
+        if (!route) {
+            const nextPage = this.getNextEdgeByDefault(currentNode);
+            if (!nextPage) return undefined;
+            return this.getNodeById(nextPage);
+        }
+
+        switch (route.transition) {
+            case TransitionType.PAGE:
+                if (!route.transitionDestiny) return undefined;
+                return this.getNodeById(route.transitionDestiny);
+            case TransitionType.FINISH:
+                return undefined;
+            case TransitionType.REDIRECT:
+                window.location.href = route.transitionDestiny?.includes('?') ? `${route.transitionDestiny}&${window.location.search.slice(1)}`
+                    : `${route.transitionDestiny}${window.location.search}`
+                return undefined;
+            default:
+                return undefined;
+        }
+    }
+
+    /**
+     * The end screen a respondent finishing on `currentNode` gets (DD-29): the
+     * `transitionDestiny` of the FINISH route that applies, undefined for the
+     * default end screen (no FINISH route, or one without a destiny).
+     * @param currentNode
+     * @param answer - answer to the question in the current page
+     **/
+    getEndScreenId(currentNode: PageNode, answer: NativeAnswer[]): string | undefined {
+        if (!currentNode) return undefined;
+        const route = this.findRoute(currentNode, answer);
+        if (route?.transition !== TransitionType.FINISH) return undefined;
+        return route.transitionDestiny || undefined;
+    }
+
+    /**
+     * Get the route the respondent takes out of the current page given the
+     * answer, without following it (getNextPage acts on a REDIRECT).
+     * @param currentNode
+     * @param answer - answer to the question in the current page
+     * @returns the matching route, undefined when the next page by position applies
+     **/
+    findRoute(currentNode: PageNode, answer: NativeAnswer[]): PageRoute | undefined {
         // Ordenar edges: primero lógicos, luego directos
         currentNode.edges.sort((a, b) => {
             if (a.typeCondition === 'DIRECT') return 1;
@@ -103,7 +165,12 @@ export class PageGraph {
         const route = currentNode.edges.find(edge => {
             // Chequear condición
             const question = currentNode.questions.find(q => q.ref === edge.questionRef);
-            const answerValue = answer?.filter(ans => ans.key === edge.questionRef);
+            // DD-1333: a parameter rule reads the link, not an answer; its show / skip form belongs to the page it shows.
+            if (isParameterShowRule(edge)) return false;
+            const paramAnswer = edge.typeCondition === ConditionType.PARAMETER ? urlParamAnswer(edge.questionRef) : undefined;
+            const answerValue = edge.typeCondition === ConditionType.PARAMETER
+                ? (paramAnswer ? [paramAnswer] : [])
+                : answer?.filter(ans => ans.key === edge.questionRef);
             if (edge.typeCondition === 'DIRECT') return true;
             if (!answerValue || answerValue.length === 0) return false;
 
@@ -113,7 +180,7 @@ export class PageGraph {
             }
 
             // Normalizar edge.value a array
-            const edgeVals = Array.isArray(edge.value) ? edge.value : [edge.value];
+            const edgeVals = routeValuesFor(Array.isArray(edge.value) ? edge.value : [edge.value], question);
 
             switch (edge.typeOperator) {
                 case OperatorType.EQUAL:
@@ -161,26 +228,7 @@ export class PageGraph {
             }
         });
 
-        // Si no hay ninguna ruta que cumpla, ir a la siguiente página por posición
-        if (!route) {
-            const nextPage = this.getNextEdgeByDefault(currentNode);
-            if (!nextPage) return undefined;
-            return this.getNodeById(nextPage);
-        }
-
-        switch (route.transition) {
-            case TransitionType.PAGE:
-                if (!route.transitionDestiny) return undefined;
-                return this.getNodeById(route.transitionDestiny);
-            case TransitionType.FINISH:
-                return undefined;
-            case TransitionType.REDIRECT:
-                window.location.href = route.transitionDestiny?.includes('?') ? `${route.transitionDestiny}&${window.location.search.slice(1)}`
-                    : `${route.transitionDestiny}${window.location.search}`
-                return undefined;
-            default:
-                return undefined;
-        }
+        return route;
     }
 
 
@@ -231,7 +279,7 @@ export class PageGraph {
         let max_depth = depth;
 
         // Haz una copia local de los vecinos para evitar modificar el grafo original
-        const neighbours = [...(v.edges.filter((e) => e.typeCondition !== ConditionType.PRECONDITIONAL) || [])];
+        const neighbours = [...(v.edges.filter((e) => e.typeCondition !== ConditionType.PRECONDITIONAL && !isParameterShowRule(e)) || [])];
 
         // Si no hay edges, ir a la siguiente página por posición
         const defaultEdge = this.getNextEdgeByDefault(v);

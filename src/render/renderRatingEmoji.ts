@@ -21,9 +21,15 @@ export const renderRatingEmoji: QuestionRenderer = ({
     const maxRating = assets?.max ? Number(assets?.max) : 5;
     const minRating = assets?.min ? Number(assets?.min) : 1;
 
+    // DD-1108: a text under each smiley (assets.numberPlaceholders, keyed by
+    // the scale value). With any set, the min/max end labels are not shown.
+    const optionTexts: Record<string, string> = assets?.numberPlaceholders ?? {};
+    const hasOptionTexts = Object.values(optionTexts).some(
+        (text) => typeof text === 'string' && text.trim() !== '',
+    );
     const ratingPlaceholder = createRatingPlaceholder(
-        assets?.minPlaceholder,
-        assets?.maxPlaceholder,
+        hasOptionTexts ? undefined : assets?.minPlaceholder,
+        hasOptionTexts ? undefined : assets?.maxPlaceholder,
     );
 
     for (let i = minRating; i <= maxRating; i++) {
@@ -91,6 +97,18 @@ export const renderRatingEmoji: QuestionRenderer = ({
         containerLabel.appendChild(input);
         containerLabel.appendChild(ratingImage);
         containerLabel.appendChild(ratingLabel);
+
+        const optionText = optionTexts[i];
+        if (hasOptionTexts) {
+            ratingOption.classList.add('magicfeedback-rating-option--captioned');
+            if (typeof optionText === 'string' && optionText.trim() !== '') {
+                const caption = document.createElement('span');
+                caption.classList.add('magicfeedback-rating-option-caption');
+                caption.textContent = optionText;
+                containerLabel.appendChild(caption);
+                input.setAttribute('aria-label', `${i} — ${optionText}`);
+            }
+        }
 
         ratingOption.appendChild(containerLabel);
         ratingContainer.appendChild(ratingOption);

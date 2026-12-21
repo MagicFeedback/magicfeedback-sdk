@@ -7,7 +7,10 @@ export class PageNode {
     position: number;
     edges: PageRoute[];
     data: Page;
+    /** The questions shown on the page now (see `shownQuestions`). */
     questions: NativeQuestion[];
+    /** Every question of the page, as the survey defines it. */
+    readonly allQuestions: NativeQuestion[];
     elements: HTMLElement[];
     isFollowup: boolean;
     answers: NativeAnswer[] = [];
@@ -30,6 +33,7 @@ export class PageNode {
         this.edges = edges;
         this.data = data;
         this.questions = questions.sort((a, b) => a.position - b.position);
+        this.allQuestions = [...this.questions];
         this.elements = [];
         this.isFollowup = isFollowup;
     }

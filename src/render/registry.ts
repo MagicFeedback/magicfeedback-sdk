@@ -21,6 +21,7 @@ import {renderUploadFile} from "./renderUploadFile";
 import {renderMultipleChoiceImage} from "./renderMultipleChoiceImage";
 import {renderInfoPage} from "./renderInfoPage";
 import {renderMaxDiff} from "./renderMaxDiff";
+import {renderSlider} from "./renderSlider";
 
 const registry = new Map<FEEDBACKAPPANSWERTYPE, QuestionRenderer>([
     [FEEDBACKAPPANSWERTYPE.TEXT, renderText],
@@ -45,6 +46,7 @@ const registry = new Map<FEEDBACKAPPANSWERTYPE, QuestionRenderer>([
     [FEEDBACKAPPANSWERTYPE.MULTIPLECHOISE_IMAGE, renderMultipleChoiceImage],
     [FEEDBACKAPPANSWERTYPE.INFO_PAGE, renderInfoPage],
     [FEEDBACKAPPANSWERTYPE.MAX_DIFF, renderMaxDiff],
+    [FEEDBACKAPPANSWERTYPE.SLIDER, renderSlider],
 ]);
 
 export function getQuestionRenderer(type: FEEDBACKAPPANSWERTYPE | string): QuestionRenderer | undefined {

@@ -1,8 +1,11 @@
 import {FEEDBACKAPPANSWERTYPE, NativeQuestion} from "../models/types";
 import {getQuestionRenderer} from "../render/registry";
+import {addSliderOptionalMarker} from "../render/renderSlider";
 import {getUrlParam, parseTitle} from "../render/helpers";
 import {shownValueFor} from "./surveyLang";
 import {autoAdvanceOn} from "../utils/autoAdvance";
+import {sanitizeInfoPageHtml} from "../render/infoPageHtml";
+import {renderQuestionImage} from "../render/questionImage";
 
 const defaultUrl = `https://survey-dev.magicfeedback.io/assets/emojis`;
 const titleSizeMap: Record<string, string> = {
@@ -19,6 +22,14 @@ function normalizeStyleTokens(value?: string | string[]): string[] {
 function resolveTitleSize(size?: string): string | undefined {
     if (!size) return undefined;
     return titleSizeMap[size] || size;
+}
+
+const SUBTITLE_ALIGNS = ["left", "center", "right"];
+
+// Subtitle alignment (assets.subtitleAlign). Left when missing or unknown: set inline
+// so a host that centers its content (MagicSurvey's .App) can't center it.
+export function resolveSubtitleAlign(align?: string): string {
+    return align && SUBTITLE_ALIGNS.includes(align) ? align : "left";
 }
 
 function applyInfoPageTitleStyles(label: HTMLElement, question: NativeQuestion): void {
@@ -119,6 +130,7 @@ function renderContainer(
 
     let element: HTMLElement;
     let elementTypeClass: string;
+    let elementNode: HTMLElement;
 
     let elementContainer: HTMLElement = document.createElement("div");
     elementContainer.classList.add("magicfeedback-div");
@@ -159,6 +171,7 @@ function renderContainer(
         });
         element = result.element;
         elementTypeClass = result.elementTypeClass;
+        elementNode = result.container || result.element;
     } else {
             return elementContainer;
     }
@@ -185,10 +198,12 @@ function renderContainer(
     label.textContent = parseTitle(title, language);
     label.classList.add("magicfeedback-label");
     applyInfoPageTitleStyles(label, question);
+    if (type === FEEDBACKAPPANSWERTYPE.SLIDER && !require) addSliderOptionalMarker(label, language);
 
     const subLabel = document.createElement("label");
     subLabel.textContent = parseTitle(assets?.subtitle, language);
     subLabel.classList.add("magicfeedback-sublabel");
+    subLabel.style.setProperty("text-align", resolveSubtitleAlign(assets?.subtitleAlign));
 
     if (assets?.subtitleStyle?.includes('italic')) {
         subLabel.style.fontStyle = "italic";
@@ -209,21 +224,13 @@ function renderContainer(
     } else {
         if (format !== 'slim') {
 
+            // Image above the question (DD-1109)
+            if (assets?.general !== undefined && assets?.general !== "") {
+                elementContainer.appendChild(renderQuestionImage(assets.general, language));
+            }
+
             elementContainer.appendChild(label);
             if (assets?.subtitle) elementContainer.appendChild(subLabel);
-
-            if (assets?.general !== undefined && assets?.general !== "") {
-                // Add a image to the form
-                const image = document.createElement("img");
-                image.src = assets?.general;
-                image.classList.add("magicfeedback-image");
-                // Add a max default width to the image
-                image.style.maxWidth = "auto";
-                image.style.height = "400px";
-                image.style.margin = "10px 0";
-
-                elementContainer.appendChild(image);
-            }
         }
 
         if (type === "LONGTEXT" && maxCharacters > 0) {
@@ -274,7 +281,7 @@ function renderContainer(
             }
 
         } else {
-            elementContainer.appendChild(element);
+            elementContainer.appendChild(elementNode);
         }
     }
 
@@ -344,7 +351,7 @@ export function renderStartMessage(
 
     const startMessageElement = document.createElement("div");
     startMessageElement.classList.add("magicfeedback-start-message");
-    startMessageElement.innerHTML = startMessage;
+    startMessageElement.innerHTML = sanitizeInfoPageHtml(startMessage);
 
     startMessageContainer.appendChild(startMessageElement);
 

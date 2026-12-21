@@ -241,6 +241,8 @@ Since 2.2.31 the page is submitted 300ms after the pick, so the choice is seen c
 
 A question with `assets.autoAdvance: false` doesn't auto-advance: the respondent presses "Next". Missing or `true` keeps the behaviour above (`true` never adds auto-advance to other types). With `addButton: false`, make sure your own "Next" calls `form.send()`, or a question with auto-advance off can't be left.
 
+A link can prefill a question with `?<ref>=<value>`. Add `autoadvance=true` (or `1`) and the first page is sent on its own as soon as it loads, without being shown: `https://survey.example/…?experience=4&autoadvance=true`. `onLoadedEvent` then comes with `loading: true` and `autoAdvancing: true`, so keep your loader up until `afterSubmitEvent` brings the next page; if the send fails, the prefilled page is shown so the visitor can send it. Email "Quick answer" links use it so the score is stored on the click, even if the visitor leaves right after. It only acts on the first page, once per load, when that page has a single question and the URL value matched an option; otherwise the visitor presses "Next" as usual. With a welcome message it happens after "Start".
+
 ## Send feedback directly
 
 Use `magicfeedback.send()` when you do not want the SDK to render any UI.
@@ -325,15 +327,20 @@ Every string the SDK renders itself — input placeholders, yes/no labels, uploa
 copy, the priority-list modal, the action buttons and the success, required and
 rate-limit messages — is translated into:
 
-`en` · `da` · `fi` · `no` · `sv` · `es` · `pt` · `fr` · `de` · `ar` · `bn`
+`en` · `da` · `fi` · `no` · `sv` · `es` · `pt` · `fr` · `de` · `it` · `nl` · `pl` ·
+`bg` · `cs` · `el` · `et` · `ga` · `hr` · `hu` · `lt` · `lv` · `mt` · `ro` · `sk` ·
+`sl` · `ca` · `ar` · `bn`
+
+That is the 24 official EU languages plus Norwegian, Catalan, Arabic and Bengali
+(`SUPPORTED_LANGUAGES`). The 13 EU languages added in 2.2.39 (`bg` to `sl`) are
+machine translated and still need a review by native speakers.
 
 The language is the one the survey is shown in (see below; `lang` in agent
 mode), and regional tags are accepted: `es-ES`, `pt_BR` and `nb-NO` resolve to
 `es`, `pt` and `no`. Anything unknown falls back to English.
 
-`it`, `nl`, `pl`, `ru`, `ja`, `zh` and `ko` are partially translated (yes/no
-labels and the priority-list modal); their remaining strings fall back to
-English.
+`ru`, `ja`, `zh` and `ko` are partially translated (yes/no labels and the
+priority-list modal); their remaining strings fall back to English.
 
 Anything you set explicitly — `sendButtonText`, `successMessage`, etc. — always
 wins over the translation.

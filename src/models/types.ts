@@ -43,6 +43,7 @@ export enum FEEDBACKAPPANSWERTYPE {
     UPLOAD_FILE = "UPLOAD_FILE",
     UPLOAD_IMAGE = "UPLOAD_IMAGE",
     MAX_DIFF = "MAX_DIFF",
+    SLIDER = "SLIDER",
 }
 
 export class QuestionType{
@@ -54,6 +55,7 @@ export type QuestionAssetsBase = {
     placeholder?: string;
     subtitle?: string | Record<string, string>;
     subtitleStyle?: string | string[];
+    subtitleAlign?: "left" | "center" | "right";
     titleSize?: string;
     titleAlign?: string;
     titleStyle?: string | string[];
@@ -90,10 +92,22 @@ export type QuestionAssetsByType = {
         extraOptionText?: string;
         extraOptionPlaceholder?: string;
     };
-    [FEEDBACKAPPANSWERTYPE.MULTIPLECHOICE]: QuestionAssetsByType[FEEDBACKAPPANSWERTYPE.RADIO];
+    [FEEDBACKAPPANSWERTYPE.MULTIPLECHOICE]: QuestionAssetsByType[FEEDBACKAPPANSWERTYPE.RADIO] & {
+        /**
+         * DD-1095: "dropdown" shows the options as a searchable dropdown where
+         * several can be picked (for long lists). Missing or "checkboxes" is
+         * the usual checkbox list. The answer is the same in both.
+         */
+        display?: "checkboxes" | "dropdown";
+        /** Placeholder of the dropdown's search box. Default "Search...". */
+        searchPlaceholder?: string;
+    };
     [FEEDBACKAPPANSWERTYPE.SELECT]: QuestionAssetsBase;
     [FEEDBACKAPPANSWERTYPE.DATE]: QuestionAssetsBase;
-    [FEEDBACKAPPANSWERTYPE.EMAIL]: QuestionAssetsBase;
+    [FEEDBACKAPPANSWERTYPE.EMAIL]: QuestionAssetsBase & {
+        /** Adds an @ button next to ("outside") or inside the field, with a hint. */
+        atButton?: "outside" | "inside";
+    };
     [FEEDBACKAPPANSWERTYPE.PASSWORD]: QuestionAssetsBase;
     [FEEDBACKAPPANSWERTYPE.BOOLEAN]: QuestionAssetsBase & {
         addIcon?: boolean;
@@ -104,6 +118,8 @@ export type QuestionAssetsByType = {
         max?: number;
         minPlaceholder?: string;
         maxPlaceholder?: string;
+        /** A text under each smiley, keyed by scale value (DD-1108). Hides min/max. */
+        numberPlaceholders?: Record<number, string>;
         extraOption?: boolean;
         extraOptionText?: string;
     };
@@ -113,6 +129,10 @@ export type QuestionAssetsByType = {
         minPlaceholder?: string;
         maxPlaceholder?: string;
         numberPlaceholders?: Record<number, string>;
+        /** Rating number in a row: each number's text above ("top", default) or below its chip. */
+        numberPlaceholdersPosition?: 'top' | 'bottom';
+        /** Rating number in a row: the min/max caption above or below; unset keeps the stylesheet's place. */
+        minMaxPlaceholderPosition?: 'top' | 'bottom';
         extraOption?: boolean;
         extraOptionText?: string;
         ariaLabel?: string;
@@ -120,6 +140,8 @@ export type QuestionAssetsByType = {
     [FEEDBACKAPPANSWERTYPE.RATING_STAR]: QuestionAssetsBase & {
         minPlaceholder?: string;
         maxPlaceholder?: string;
+        /** Filled stars: classic yellow ("yellow", default) or the survey's primary colour ("primary"). */
+        starColor?: 'yellow' | 'primary';
     };
     [FEEDBACKAPPANSWERTYPE.MULTIPLECHOISE_IMAGE]: QuestionAssetsBase & {
         addTitle?: boolean;
@@ -130,12 +152,23 @@ export type QuestionAssetsByType = {
     [FEEDBACKAPPANSWERTYPE.MULTI_QUESTION_MATRIX]: QuestionAssetsBase & {
         options?: string[];
         exclusiveAnswers?: string[];
+        /**
+         * Ref of an earlier question (DD-1094). When set, the matrix only shows
+         * the rows picked there (intersection with `options`) and is skipped when
+         * none is left. See `shownQuestions`.
+         */
+        rowsFrom?: string;
     };
     [FEEDBACKAPPANSWERTYPE.PRIORITY_LIST]: QuestionAssetsBase & {
         limitPriority?: boolean;
         maxPriority?: number;
     };
-    [FEEDBACKAPPANSWERTYPE.POINT_SYSTEM]: QuestionAssetsBase;
+    [FEEDBACKAPPANSWERTYPE.POINT_SYSTEM]: QuestionAssetsBase & {
+        /** Unit shown next to each value ("Hours"); default "%". */
+        pointUnit?: string;
+        /** Amount the respondent splits across the options; default 100. */
+        pointTotal?: number;
+    };
     [FEEDBACKAPPANSWERTYPE.INFO_PAGE]: QuestionAssetsBase;
     [FEEDBACKAPPANSWERTYPE.UPLOAD_FILE]: QuestionAssetsBase & {
         multiple?: boolean;
@@ -163,6 +196,23 @@ export type QuestionAssetsByType = {
         itemsPerSet?: number;
         sets?: number;
         design?: number[][];
+    };
+    [FEEDBACKAPPANSWERTYPE.SLIDER]: QuestionAssetsBase & {
+        /** Lowest answer. Default 0. */
+        min?: number;
+        /** Highest answer, above `min`. Default 100. */
+        max?: number;
+        /** Distance between two positions, above 0. (max - min) must be a multiple of it. Default 1. */
+        step?: number;
+        minPlaceholder?: string;
+        maxPlaceholder?: string;
+        /** Label under the centre. Empty or missing hides it. */
+        middlePlaceholder?: string;
+        /** Starting position. Missing: no answer until the respondent drags the handle. */
+        startValue?: number;
+        /** Value bubble above the handle once answered. Default true. */
+        showValue?: boolean;
+        ariaLabel?: string | Record<string, string>;
     };
 };
 
@@ -202,6 +252,17 @@ export type NativeAnswer = {
     // se requiere una estructura anidada: [ [ { key: rowKey, value: [..] }, ... ] ]
     // Mantener string[] también funciona porque strings siguen siendo válidos dentro de any[]
     value: any[];
+};
+
+/** A question the respondent already answered, as the follow up endpoint takes it. */
+export type FollowUpPreviousAnswer = {
+    title: string;
+    answer: string | boolean | string[];
+};
+
+/** A question the survey will still ask, as the follow up endpoint takes it. */
+export type FollowUpUpcomingQuestion = {
+    title: string;
 };
 
 /**
@@ -259,6 +320,8 @@ export type AgentStartRequest = {
     publicKey: string;
     privateKey?: string;
     integrationId: string;
+    /** Preview run (dryRun): the API stores no answer and publishes no completion. */
+    preview?: boolean;
 };
 
 export type AgentStartResponse = AgentQuestionPayload & {
@@ -349,6 +412,43 @@ export type generateFormOptions = {
      * Missing or false: no automatic focus (the behaviour so far).
      */
     autofocus?: "always" | "navigation" | false;
+    /**
+     * Light or dark palette (DD-238). "auto" (default) picks it from the
+     * survey Style: a dark boxBackgroundColor (or backgroundColor when there is
+     * no box) renders the dark palette. "light" / "dark" force it, for hosts
+     * that follow their app's own appearance. In dark the Style's optional
+     * `dark` block (same keys as the Style) is used first.
+     */
+    mode?: "light" | "dark" | "auto";
+    /**
+     * DD-1097: the host offers "Save for later" (hosted survey link only;
+     * popups never pass it). Used only when the survey's Style has
+     * `saveForLater` on. Then every page is stored as a saved session that the
+     * survey resumes: from `?resume=<session>` on the link, from this browser,
+     * or by itself on a campaign link. See `saveForLater()`.
+     */
+    saveForLater?: boolean;
+};
+
+/** What `saveForLater()` returns (DD-1097). */
+export type SaveForLaterResult = {
+    sessionId: string;
+    /** Questions with an answer so far. */
+    answered: number;
+    /** Questions in the survey (info pages left out). */
+    total: number;
+    /** The current link with `resume=<sessionId>`: opens the survey where it was left. */
+    resumeUrl: string;
+};
+
+/** Sent as `resumed` in onLoadedEvent when a saved survey was reopened (DD-1097). */
+export type ResumedSurvey = {
+    sessionId: string;
+    /** Questions with a saved answer. */
+    answered: number;
+    total: number;
+    /** The question the survey reopened on, as the progress counts it (progress + 1). */
+    questionNumber: number;
 };
 
 enum generateFormOptionsTag {
@@ -379,6 +479,8 @@ export type agentFormOptions = generateFormOptions & {
     blockedMessage?: string;
     /** Error shown when a required question is submitted empty. */
     requiredMessage?: string;
+    /** Error shown when an email field holds text that is not an email address. */
+    invalidEmailMessage?: string;
     /** Message shown while backing off from a 429. `{seconds}` is interpolated. */
     rateLimitMessage?: string;
     /** Restore an in-flight session from localStorage on generate(). Default true. */

@@ -1,24 +1,72 @@
-import {agentFormOptions, FEEDBACKAPPANSWERTYPE, generateFormOptions, MaxDiffSet, NativeAnswer, NativeFeedback, NativeQuestion, PreviewPageInput} from "./types";
+import {agentFormOptions, FEEDBACKAPPANSWERTYPE, FollowUpPreviousAnswer, FollowUpUpcomingQuestion, generateFormOptions, MaxDiffSet, NativeAnswer, NativeFeedback, NativeQuestion, PreviewPageInput, ResumedSurvey, SaveForLaterResult} from "./types";
 import {AgentForm} from "./agentForm";
 
 import {Config} from "./config";
 import {Log} from "../utils/log";
-import {getFollowUpQuestion, getForm, getSessionForm, sendFeedback, validateEmail} from "../services/request.service";
+import {getFollowUpQuestion, getForm, getSavedSession, getSessionForm, sendFeedback, validateEmail} from "../services/request.service";
 import {FormData} from "./formData";
+import {responseSeed, setActiveSeed, shufflePagePositions, clearResponseSeed} from "../utils/shuffle";
 import {renderActions, renderQuestions, renderStartMessage, renderSuccess} from "../services/questions.service";
 import {awaitUploadReady, getUploadValues} from "../render/uploadHelpers";
-import {applyDirection, applyPrimaryColor, generateContainer} from "../render/containerHelpers";
+import {applyColorMode, applyDirection, applyPrimaryColor, generateContainer} from "../render/containerHelpers";
 import {scrapeInputs} from "../services/answerScrape";
 import {PageGraph} from "./pageGraphs";
 import {Page} from "./page";
-import {OperatorType, PageRoute, TransitionType} from "./pageRoute";
+import {ConditionType, isParameterShowRule, OperatorType, PageRoute, TransitionType} from "./pageRoute";
 import {History} from "./History";
 import {PageNode} from "./pageNode";
+import {shownQuestions} from "./shownQuestions";
 import {t} from "../services/i18n";
+import {pipeQuestions, answerDisplayText} from "./piping";
 import {detectSurveyLang, toBaseAnswers} from "../services/surveyLang";
 import {armGhostTapGuard} from "../utils/ghostTapGuard";
 import {focusFirstTextQuestion} from "../utils/autofocus";
-import {cancelAutoAdvance} from "../utils/autoAdvance";
+import {answeredInput, autoAdvanceRequested, cancelAutoAdvance} from "../utils/autoAdvance";
+import {mountScorePicker} from "../render/scoreSummary";
+import {SubmitError} from "../services/submitErrors";
+import {routeValuesFor} from "../utils/booleanAnswer";
+import {answersFor, prefillPage} from "../utils/prefill";
+import {urlParamAnswer} from "../utils/urlParam";
+
+/** DD-1097: metadata key on every row of a survey with "Save for later" on. */
+export const SAVE_FOR_LATER_METADATA = "save-for-later";
+/** DD-1097: link parameter that reopens a saved session. */
+export const RESUME_PARAM = "resume";
+
+/**
+ * Questions left out of a follow up's previous answers: nothing the respondent
+ * said about the experience (info, files, passwords, contact details) or, for
+ * MAX_DIFF, nothing that reads as an answer.
+ */
+const FOLLOWUP_SKIPPED_PREVIOUS_TYPES: FEEDBACKAPPANSWERTYPE[] = [
+    FEEDBACKAPPANSWERTYPE.INFO_PAGE,
+    FEEDBACKAPPANSWERTYPE.PASSWORD,
+    FEEDBACKAPPANSWERTYPE.EMAIL,
+    FEEDBACKAPPANSWERTYPE.CONTACT,
+    FEEDBACKAPPANSWERTYPE.UPLOAD_FILE,
+    FEEDBACKAPPANSWERTYPE.UPLOAD_IMAGE,
+    FEEDBACKAPPANSWERTYPE.MAX_DIFF,
+];
+
+/**
+ * DD-281: how long the respondent has to stop typing in an open question with
+ * follow up before the follow up is asked for, so it is ready on Next.
+ */
+export const FOLLOWUP_PREFETCH_IDLE_MS = 800;
+
+/** A follow up asked for ahead of Next, for one answer of one question. */
+type FollowUpPrefetch = {
+    answer: string;
+    promise: Promise<NativeQuestion | null>;
+    done: boolean;
+};
+
+/** The text of an HTML snippet (end screen messages are rich text). */
+function htmlToText(html: string | undefined): string {
+    if (!html) return "";
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    return (doc.body.textContent || "").trim();
+}
 
 export class Form {
     /**
@@ -39,6 +87,8 @@ export class Form {
 
     // Form completed data
     private formData: FormData | null;
+    /** The end screen picked by the FINISH route taken (DD-29); unset = default. */
+    private endScreenId: string | undefined;
     private id: string;
 
     // Language the survey is shown in (multi-language surveys). Unset until
@@ -64,6 +114,31 @@ export class Form {
 
     // True while send() is running, so an auto-advance doesn't send again
     private sending: boolean;
+    // answer() found an email field whose text is not an email address (send() reports it).
+    private invalidEmail = false;
+
+    // `?autoadvance=true` acts on the first page shown only, once per load.
+    private urlAutoAdvanceChecked = false;
+
+    // DD-281: follow ups asked for while the respondent types, by question ref
+    // (only the last answer of each question is kept), the last answer typed
+    // and the pending "stopped typing" timers.
+    private readonly followUpPrefetches = new Map<string, FollowUpPrefetch>();
+    private readonly followUpLatestAnswer = new Map<string, string>();
+    private readonly followUpPrefetchTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+    // DD-1097: saved answers to reopen the survey with (latest per key), and
+    // what was reopened, for onLoadedEvent.
+    private savedAnswers: Map<string, string[]> | null = null;
+    private resumed: ResumedSurvey | null = null;
+    // DD-1188: the score of the link was sent before the welcome message; the
+    // walk back in is not a reopened survey, so no "Welcome back" is reported.
+    private urlScoreSent = false;
+    // DD-1372: the score of the link is saved and shown as a summary; this is
+    // the save in flight, so "Next" waits for it and stays on the same session.
+    private scoreSavePending: Promise<void> | null = null;
+    /** DD-1372: the score of the link, shown with a drop down on the next page. */
+    private urlScore: {ref: string; value: string; min: number; max: number; labels: Record<string, string>; page: PageNode; shown: boolean} | null = null;
 
     /**
      *
@@ -225,6 +300,13 @@ export class Form {
 
             if (this.formOptionsConfig.getMetaData) this.getMetaData();
 
+            // DD-1097: every row of the session says it can be resumed, and a
+            // saved session of this survey is reopened where it was left.
+            if (this.saveForLaterOn()) {
+                this.feedback.metadata.push({key: SAVE_FOR_LATER_METADATA, value: ["on"]});
+                await this.loadSavedSession();
+            }
+
             // If this.formData.product.originAllowed exists, check if the current domain is in the list
             // EJ originAllowed :["*", "survey.99thstudio.com"]
             // "*" means that: all domains from deepdots.com are allowed
@@ -237,9 +319,13 @@ export class Form {
                 if (!allowed) throw new Error(`Domain not allowed`);
             } */
 
-            this.formData.style?.startMessage ?
-                await this.generateWelcomeMessage(this.formData.style.startMessage) :
+            // A reopened survey goes straight back to its questions.
+            if (this.formData.style?.startMessage && !this.savedAnswers) {
+                await this.sendUrlScoreBehindWelcome();
+                await this.generateWelcomeMessage(this.formData.style.startMessage);
+            } else {
                 this.generateForm("open");
+            }
 
         } catch (e) {
             this.log.err(e);
@@ -400,6 +486,9 @@ export class Form {
         const primaryColor = this.formData?.style?.primaryColor;
         if (primaryColor) applyPrimaryColor(container, primaryColor);
 
+        // Dark Style background (or a forced mode) → dark palette (DD-238).
+        applyColorMode(container, this.formData?.style, this.formOptionsConfig?.mode);
+
         // Arabic (and any future RTL language) renders mirrored; everything
         // else is explicitly marked ltr so a container is never left rtl from
         // a previous survey.
@@ -413,11 +502,16 @@ export class Form {
      * @private
      * @returns void
      */
-    private async generateForm(trigger: "open" | "navigation" = "open") {
+    private async generateForm(trigger: "open" | "navigation" = "open", behindWelcome = false) {
         try {
             if (!this.formData || !this.formData.pages || this.formData.pages.length === 0) {
                 throw new Error("No form data");
             }
+
+            // DD-1110: one order per response, for pages and for options.
+            const seed = responseSeed(this.appId);
+            setActiveSeed(seed);
+            shufflePagePositions(this.formData.pages, seed);
 
             this.graph = new PageGraph(this.formData.pages.sort(
                 (a, b) => a.position - b.position
@@ -444,6 +538,9 @@ export class Form {
 
             this.total = this.graph.findMaxDepth();
 
+            // DD-1111: nothing is answered yet, so tokens show their fallback.
+            page.questions = pipeQuestions(page.questions, (ref) => this.pipedAnswerText(ref));
+
             // Process questions and create in the form
             page.elements = renderQuestions(
                 page.questions,
@@ -457,13 +554,22 @@ export class Form {
                 questionContainer.appendChild(element));
             form.appendChild(questionContainer);
             armGhostTapGuard(questionContainer);
+            this.listenForFollowUpPrefetch(questionContainer);
 
             // Add the new page to the history
             this.history.enqueue(page);
             // Add the form to the specified container
             container.appendChild(form);
+
+            // DD-1097: a saved survey walks its answered pages again and opens
+            // on the first one left to answer.
+            if (this.savedAnswers) this.replaySavedPages(questionContainer);
+            const current = this.history.back() ?? page;
+
             // Update the progress
-            this.progress = this.total - this.graph.findMaxDepth(page)
+            this.progress = this.total - this.graph.findMaxDepth(current)
+            // The Welcome back banner names the question the header shows.
+            if (this.resumed) this.resumed.questionNumber = this.progress + 1;
 
             // Submit button
             if (this.formOptionsConfig.addButton) {
@@ -491,17 +597,32 @@ export class Form {
             // init time to complete in milliseconds
             this.timeToCompleted = Date.now();
 
+            // A Quick answer link sends this page straight away: it stays hidden
+            // so the visitor lands on the next one instead of seeing it flash.
+            const autoAdvancing = !this.resumed && this.autoAdvanceFromUrl(questionContainer, page);
+            if (autoAdvancing) this.urlScore = this.scoreFromUrl(questionContainer, page);
+            if (autoAdvancing || behindWelcome) questionContainer.style.visibility = "hidden";
+
             // Send the data to manage loadings and progress
             if (this.formOptionsConfig.onLoadedEvent) {
                 await this.formOptionsConfig.onLoadedEvent({
-                    loading: false,
+                    loading: autoAdvancing,
+                    autoAdvancing,
                     progress: this.progress,
                     total: this.total,
                     formData: this.formData,
                     lang: this.lang(),
-                    formOptionsConfig: this.formOptionsConfig
+                    formOptionsConfig: this.formOptionsConfig,
+                    // DD-1097: set when a saved survey was reopened.
+                    ...(this.resumed && !this.urlScoreSent ? {resumed: this.resumed} : {}),
                 });
             }
+            if (autoAdvancing) {
+                await this.autoSend();
+                return;
+            }
+            // Rendered out of sight only to be replaced by the welcome message.
+            if (behindWelcome) return;
             this.autofocusAfterRender(trigger);
         } catch (e) {
             this.log.err(e);
@@ -517,10 +638,130 @@ export class Form {
     }
 
     /**
+     * `?autoadvance=true` on the link: whether the first page has one question
+     * and the URL prefilled it (`?<ref>=<value>`), so it is sent as if the
+     * visitor had picked the option. With a welcome message this happens once
+     * "Start" is pressed. A value that matches no option, or a page with more
+     * questions, is left for the visitor.
+     * @private
+     */
+    private autoAdvanceFromUrl(questionContainer: HTMLElement, page: PageNode): boolean {
+        if (this.urlAutoAdvanceChecked) return false;
+        this.urlAutoAdvanceChecked = true;
+        if (!autoAdvanceRequested() || page.questions.length !== 1) return false;
+
+        return !!answeredInput(questionContainer, page.questions[0].ref);
+    }
+
+    /**
+     * DD-1372: the survey asks for it (`style.emailScoreSummary`) and the
+     * link's auto-advanced page is a number rating: keep its score, so the
+     * next page can show it with a drop down to change it.
+     * @private
+     */
+    private scoreFromUrl(questionContainer: HTMLElement, page: PageNode) {
+        if (this.formData?.style?.emailScoreSummary !== true) return null;
+        const question = page.questions[0];
+        if (question?.type !== FEEDBACKAPPANSWERTYPE.RATING_NUMBER) return null;
+        const input = answeredInput(questionContainer, question.ref);
+        if (!input) return null;
+        const min = question.assets?.min !== undefined && question.assets?.min !== null ? Number(question.assets.min) : 1;
+        const max = question.assets?.max ? Number(question.assets.max) : 10;
+        // The question's own words for its numbers (DD-1108), else its end labels.
+        const labels: Record<string, string> = {};
+        const perNumber = (question.assets as any)?.numberPlaceholders as Record<string, string> | undefined;
+        if (perNumber && Object.keys(perNumber).length) Object.assign(labels, perNumber);
+        else {
+            if (question.assets?.minPlaceholder) labels[String(min)] = question.assets.minPlaceholder;
+            if (question.assets?.maxPlaceholder) labels[String(max)] = question.assets.maxPlaceholder;
+        }
+        return {ref: question.ref, value: input.value, min, max, labels, page, shown: false};
+    }
+
+    /** DD-1372: "You have chosen [N] out of M." on top of the first page after the score. */
+    private showUrlScore(form: HTMLElement) {
+        const score = this.urlScore;
+        if (!score || score.shown) return;
+        score.shown = true;
+        mountScorePicker({
+            container: form,
+            ref: score.ref,
+            value: score.value,
+            min: score.min,
+            max: score.max,
+            labels: score.labels,
+            language: this.lang(),
+            onChange: (value) => this.changeUrlScore(value),
+        });
+    }
+
+    /**
+     * DD-1372: a new score from the drop down is saved at once on the same
+     * session (the API keeps the latest answer of each question). The page on
+     * screen stays as it is (MVP); the rating page remembers the new value,
+     * so Back and later conditions see it.
+     */
+    private changeUrlScore(value: string) {
+        const score = this.urlScore;
+        if (!score) return;
+        score.value = value;
+        const answer: NativeAnswer = {key: score.ref, value: [value]};
+        score.page.setAnswer([answer]);
+        score.page.elements?.forEach((element) => {
+            element.querySelectorAll<HTMLInputElement>(".magicfeedback-input").forEach((input) => {
+                if (input.name === score.ref && input.type === "radio") input.checked = input.value === value;
+            });
+        });
+
+        const previous = this.scoreSavePending ?? Promise.resolve();
+        const save = previous.then(async () => {
+            const pageAnswers = this.feedback.answers;
+            try {
+                this.feedback.answers = [answer];
+                const id = await this.pushAnswers(false);
+                if (id) {
+                    this.id = id;
+                    this.rememberSession();
+                }
+            } catch (e) {
+                this.log.err(e);
+            } finally {
+                this.feedback.answers = pageAnswers;
+            }
+        });
+        this.scoreSavePending = save;
+        void save.then(() => {
+            if (this.scoreSavePending === save) this.scoreSavePending = null;
+        });
+    }
+
+    /**
+     * DD-1188: a Quick answer link (`?<ref>=N&autoadvance=true`) stores its
+     * score when the page opens, even when a welcome message comes first.
+     * The first page is sent out of sight and the welcome message replaces it.
+     * "Start" then resumes from the answered page, as a reopened survey does,
+     * so the later answers update this same response instead of a new one.
+     * @private
+     */
+    private async sendUrlScoreBehindWelcome() {
+        if (!autoAdvanceRequested()) return;
+        await this.generateForm("open", true);
+        this.history = new History<PageNode>();
+        if (!this.id) return;
+        this.urlScoreSent = true;
+        this.savedAnswers = new Map(this.feedback.answers.map((a) => [a.key, a.value]));
+    }
+
+    /**
      * Start form after the welcome message, mainly used in the start message
      * @public
      **/
     public startForm() {
+        // Delegated AGENT survey: its introduction opens the AI session.
+        if (this.agentForm) {
+            this.agentForm.startForm();
+            return;
+        }
         // Leaving the welcome message: the visitor has just pressed "Start".
         this.generateForm("navigation")
     }
@@ -685,6 +926,9 @@ export class Form {
         // "Next" pressed while a picked option was about to auto-advance
         cancelAutoAdvance(questionContainer);
         this.sending = true;
+        // DD-1372: the score of the link is still being saved: wait, so this
+        // page goes to the same session.
+        if (this.scoreSavePending) await this.scoreSavePending;
 
         try {
             if (profile) this.feedback.profile = [...this.feedback.profile, ...profile];
@@ -705,7 +949,7 @@ export class Form {
                 }
 
                 const programmaticResponse = await this.pushAnswers(false);
-                if (!programmaticResponse) throw new Error("No response");
+                if (!programmaticResponse) throw new SubmitError("SEND_FAILED", "No response");
                 this.id = programmaticResponse;
 
                 if (this.formOptionsConfig.afterSubmitEvent) {
@@ -736,9 +980,14 @@ export class Form {
                 });
             }
 
+            // An email with a typo made answer() drop the whole page, and then the required
+            // check said "No response": the visitor was told to answer a question they had
+            // answered. With an optional email the page was even sent without its answers.
+            if (this.invalidEmail) throw new SubmitError("INVALID_EMAIL", "Invalid email");
+
             // Check if the required questions are answered
             const page = this.history.back();
-            if (!page) throw new Error("No page found");
+            if (!page) throw new SubmitError("NO_PAGE", "No page found");
 
             for (const question of page.questions.filter(question => question.require &&
                 ![FEEDBACKAPPANSWERTYPE.CONSENT, FEEDBACKAPPANSWERTYPE.INFO_PAGE].includes(question.type as FEEDBACKAPPANSWERTYPE)
@@ -751,7 +1000,7 @@ export class Form {
                     ans.find((a) => a.value.length === 0)
                 ) {
                     this.log.err(`The question ${question.ref} is required`);
-                    throw new Error(`No response`);
+                    throw new SubmitError("REQUIRED", "No response");
                 }
 
                 if (assets?.minOptions) {
@@ -768,7 +1017,7 @@ export class Form {
                         ans[0].value.length < assets?.minOptions
                     ) {
                         this.log.err(`The question ${question.ref} requires at least ${assets?.minOptions} options`);
-                        throw new Error(`No response`);
+                        throw new SubmitError("REQUIRED", "No response");
                     }
                 }
 
@@ -780,7 +1029,7 @@ export class Form {
                         .find(set => set.set === setIndex);
                     if (!current?.best || !current?.worst) {
                         this.log.err(`The MaxDiff question ${question.ref} requires the most and the least important`);
-                        throw new Error(`No response`);
+                        throw new SubmitError("REQUIRED", "No response");
                     }
                 }
 
@@ -790,7 +1039,7 @@ export class Form {
                     const matrixAnswer = this.feedback.answers.find(a => a.key === question.ref);
                     if (!matrixAnswer) {
                         this.log.err(`The matrix question ${question.ref} is required`);
-                        throw new Error(`No response`);
+                        throw new SubmitError("REQUIRED", "No response");
                     }
 
                     // Parsear estructura: [{ key: rowKey, value: [...] }, ...]
@@ -807,13 +1056,13 @@ export class Form {
                         });
                         if (missingOrEmpty) {
                             this.log.err(`The matrix question ${question.ref} requires an answer in every row`);
-                            throw new Error(`No response`);
+                            throw new SubmitError("REQUIRED", "No response");
                         }
                     } else {
                         // Sin lista esperada, aseguramos que todas las filas presentes tengan valor
                         if (rows.length === 0 || rows.some(r => !Array.isArray(r.value) || r.value.length === 0)) {
                             this.log.err(`The matrix question ${question.ref} requires an answer in every row`);
-                            throw new Error(`No response`);
+                            throw new SubmitError("REQUIRED", "No response");
                         }
                     }
                 }
@@ -823,9 +1072,10 @@ export class Form {
             // SEND
             const response = await this.pushAnswers(false);
 
-            if (!response) throw new Error("No response");
+            if (!response) throw new SubmitError("SEND_FAILED", "No response");
 
             this.id = response;
+            this.rememberSession();
             await this.processNextQuestion(questionContainer);
         } catch (error) {
             // Handle error in beforeSubmitEvent, send(), or afterSubmitEvent
@@ -844,6 +1094,9 @@ export class Form {
             }
         } finally {
             this.sending = false;
+            // Shown again whatever came next: the next page, or the
+            // auto-advanced one when its send failed.
+            questionContainer?.style.removeProperty("visibility");
         }
     }
 
@@ -881,6 +1134,7 @@ export class Form {
 
         const surveyAnswers: NativeAnswer[] = [];
         let hasError = false; // Flag to track if an error has occurred
+        this.invalidEmail = false;
 
         const inputs = form.querySelectorAll(".magicfeedback-input");
         const priorityMap: Record<string, string[]> = {};
@@ -925,6 +1179,7 @@ export class Form {
                             if (!validateEmail(value)) {
                                 this.log.err("Invalid email");
                                 hasError = true;
+                                this.invalidEmail = true;
                             } else {
                                 this.feedback.profile.push({
                                     key: "email",
@@ -970,6 +1225,14 @@ export class Form {
                         surveyAnswers.push(ans);
                     }
                     break;
+                case FEEDBACKAPPANSWERTYPE.SLIDER:
+                    // The hidden input holds the position ("70"), or "" until the
+                    // respondent drags it: an untouched slider sends no answer.
+                    if (value !== "") {
+                        ans.value.push(value);
+                        surveyAnswers.push(ans);
+                    }
+                    break;
                 case FEEDBACKAPPANSWERTYPE.SELECT:
                     if (value !== "") {
                         ans.value.push(value);
@@ -979,7 +1242,11 @@ export class Form {
                 case FEEDBACKAPPANSWERTYPE.POINT_SYSTEM:
                     if (inputType === 'number' && htmlInput.id) {
                         if (!pointSystemMap[ans.key]) pointSystemMap[ans.key] = [];
-                        if (value !== "") pointSystemMap[ans.key].push(`${htmlInput.id}:${value}%`);
+                        if (value !== "") {
+                            // "%" keeps the old "Label:60%"; a custom unit (DD-1107) is "Label:12".
+                            const unit = htmlInput.dataset?.pointUnit;
+                            pointSystemMap[ans.key].push(`${htmlInput.id}:${value}${!unit || unit === "%" ? "%" : ""}`);
+                        }
                     }
                     break;
                 case FEEDBACKAPPANSWERTYPE.PRIORITY_LIST:
@@ -1104,6 +1371,14 @@ export class Form {
 
         this.feedback.answers = baseAnswers;
         page.setAnswer(baseAnswers);
+        // DD-1097: what this page says now replaces what was saved for it.
+        if (this.savedAnswers) {
+            page.questions.forEach((q) => {
+                this.savedAnswers!.delete(q.ref);
+                this.savedAnswers!.delete(`extra-option-${q.ref}`);
+            });
+            baseAnswers.forEach((a) => this.savedAnswers!.set(a.key, a.value));
+        }
         return baseAnswers;
     }
 
@@ -1139,21 +1414,43 @@ export class Form {
     }
 
     /**
+     * The end screen this session ends on (DD-29): the one picked by the FINISH
+     * route, with its message in the served language, or null for the default
+     * end screen (also when the id is not in `style.endScreens`).
+     */
+    private endScreen(): {id: string; message: string} | null {
+        if (!this.endScreenId) return null;
+        const screens = this.formData?.style?.endScreens;
+        const screen = Array.isArray(screens)
+            ? screens.find((s: any) => s?.id === this.endScreenId)
+            : undefined;
+        if (!screen) return null;
+        return {id: screen.id, message: typeof screen.message === "string" ? screen.message : ""};
+    }
+
+    /**
      * Finish the form
      * @public
      */
 
     public async finish() {
         this.completed = true;
+        // DD-1097: a submitted survey is not reopened.
+        this.forgetSession();
+        clearResponseSeed(this.appId);
         this.timeToCompleted = Date.now() - this.timeToCompleted;
         this.feedback.metadata.push({key: "time-to-complete", value: [this.timeToCompleted.toString()]});
+        const endScreen = this.endScreen();
+        if (endScreen) this.feedback.metadata.push({key: "end-screen", value: [endScreen.id]});
         if (this.formOptionsConfig.addSuccessScreen) {
             const container = document.getElementById("magicfeedback-container-" + this.appId) as HTMLElement;
             // Remove the form
             if (container.childNodes.length > 0) container.removeChild(container.childNodes[0]);
 
             // Show the success message
+            // The editor stores end screen messages as HTML; this screen shows text.
             const successMessage = renderSuccess(
+                htmlToText(endScreen?.message) ||
                 this.formOptionsConfig.successMessage ||
                 t(this.lang(), "message.success")
             );
@@ -1171,16 +1468,20 @@ export class Form {
             const response = await this.pushAnswers(true);
 
             if (!response) {
+                // One error object for both callbacks (this one and the catch below), so a
+                // host can tell it is the same failure. It was a plain string here.
+                const error = new SubmitError("SEND_FAILED", `An error occurred while submitting the form ${this.appId}:`);
                 if (this.formOptionsConfig.afterSubmitEvent) {
                     await this.formOptionsConfig.afterSubmitEvent({
                         loading: false,
                         progress: this.progress,
                         total: this.total,
                         completed: this.completed,
-                        error: `An error occurred while submitting the form ${this.appId}:`
+                        endScreen,
+                        error
                     });
                 }
-                throw new Error("An error occurred while submitting the form ${this.appId}:");
+                throw error;
             }
 
             this.id = response;
@@ -1193,6 +1494,7 @@ export class Form {
                     progress: this.progress,
                     total: this.total,
                     completed: this.completed,
+                    endScreen,
                     error: null
                 });
             }
@@ -1210,6 +1512,7 @@ export class Form {
                     progress: this.progress,
                     total: this.total,
                     completed: this.completed,
+                    endScreen,
                     error
                 });
             }
@@ -1279,16 +1582,42 @@ export class Form {
             return null;
         }
 
+        // DD-281: asked for while the respondent typed. Used only when it was
+        // asked for this very answer (ready, or waited for if still in flight).
+        this.cancelFollowUpPrefetchTimer(question.ref);
+        const prefetched = this.followUpPrefetches.get(question.ref);
+        if (prefetched && prefetched.answer === answerValue) {
+            this.log.log(`Using the follow up of ${question.ref} asked for while typing`);
+            return await prefetched.promise;
+        }
+
+        return await this.requestFollowUp(question, answerValue);
+    }
+
+    /**
+     * POST /sdk/followUpQuestion for `answer` to `question`. Never throws: a
+     * follow up is an enrichment, never a gate, so a failure is logged and the
+     * survey continues with the next page (null).
+     * @private
+     */
+    private async requestFollowUp(question: NativeQuestion, answer: any): Promise<NativeQuestion | null> {
         try {
             // Define the URL and request payload
             const url = this.config.get("url");
 
             const body = {
-                answer: answerValue,
+                answer,
                 ...(this.publicKey !== '' && {publicKey: this.publicKey}),
                 ...(this.publicKey === '' && {campaignSessionId: this.appId}),
                 sessionId: this.id,
-                question
+                question,
+                // So the follow up doesn't ask what was already answered or
+                // what a later question of the survey will ask anyway.
+                previousAnswers: this.previousAnswers(question),
+                upcomingQuestions: this.upcomingQuestions(),
+                // The language the respondent sees: closed answers go in the
+                // base language, so the follow up can't tell it from them (DD-495).
+                lang: this.lang(),
             }
 
             return await getFollowUpQuestion(
@@ -1297,14 +1626,207 @@ export class Form {
                 this.log,
             );
         } catch (error) {
-            // A follow up is an enrichment, never a gate: log the failure and
-            // let the survey continue with the next page.
             this.log.err(
                 `An error occurred while requesting the follow up of ${question.ref} in the form ${this.appId}:`,
                 error
             );
             return null;
         }
+    }
+
+    /**
+     * DD-281: ask for the follow up of an open question while the respondent
+     * types, so it is ready when they press Next instead of making them wait
+     * for the AI. Asked when they stop typing for FOLLOWUP_PREFETCH_IDLE_MS or
+     * leave the field. One listener on the questions container, which stays
+     * the same for every page.
+     * @private
+     */
+    private listenForFollowUpPrefetch(container: HTMLElement) {
+        container.addEventListener("input", (event) => this.onFollowUpTyping(event.target, false));
+        // blur does not bubble, focusout does
+        container.addEventListener("focusout", (event) => this.onFollowUpTyping(event.target, true));
+    }
+
+    private onFollowUpTyping(target: EventTarget | null, leftField: boolean) {
+        const question = this.followUpQuestionOf(target);
+        if (!question) return;
+        const input = target as HTMLInputElement | HTMLTextAreaElement;
+
+        this.cancelFollowUpPrefetchTimer(question.ref);
+        if (leftField) {
+            this.prefetchFollowUp(question, input.value);
+            return;
+        }
+        this.followUpPrefetchTimers.set(question.ref, setTimeout(() => {
+            this.followUpPrefetchTimers.delete(question.ref);
+            this.prefetchFollowUp(question, input.value);
+        }, FOLLOWUP_PREFETCH_IDLE_MS));
+    }
+
+    /**
+     * The open question with follow up (TEXT or LONGTEXT) of the page being
+     * answered that `target` is the field of. Never on a follow up page: a
+     * follow up never chains another one.
+     * @private
+     */
+    private followUpQuestionOf(target: EventTarget | null): NativeQuestion | null {
+        if (this.agentForm) return null;
+        if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return null;
+        const page = this.history.back();
+        if (!page || page.isFollowup) return null;
+        const question = page.questions.find((q) => q.ref === target.name);
+        if (!question?.followup) return null;
+        const openTypes = [FEEDBACKAPPANSWERTYPE.TEXT, FEEDBACKAPPANSWERTYPE.LONGTEXT];
+        return openTypes.includes(question.type as FEEDBACKAPPANSWERTYPE) ? question : null;
+    }
+
+    private cancelFollowUpPrefetchTimer(ref: string) {
+        const timer = this.followUpPrefetchTimers.get(ref);
+        if (timer !== undefined) clearTimeout(timer);
+        this.followUpPrefetchTimers.delete(ref);
+    }
+
+    /**
+     * Ask for the follow up of `answer`, unless it was already asked for. At
+     * most one request in flight per question (each is an LLM call and the
+     * endpoint is rate limited): an answer typed meanwhile is asked for when
+     * the one in flight comes back. Nothing for an empty answer.
+     * @private
+     */
+    private prefetchFollowUp(question: NativeQuestion, answer: string) {
+        this.followUpLatestAnswer.set(question.ref, answer);
+        if (answer.trim() === "") return;
+
+        const current = this.followUpPrefetches.get(question.ref);
+        if (current?.answer === answer) return;
+        if (current && !current.done) return;
+
+        const prefetch: FollowUpPrefetch = {answer, done: false, promise: Promise.resolve(null)};
+        prefetch.promise = this.requestFollowUp(question, answer).then((followUp) => {
+            prefetch.done = true;
+            const latest = this.followUpLatestAnswer.get(question.ref);
+            const stillOnPage = this.history.back()?.questions.some((q) => q.ref === question.ref);
+            if (latest !== undefined && latest !== answer && stillOnPage) this.prefetchFollowUp(question, latest);
+            return followUp;
+        });
+        this.followUpPrefetches.set(question.ref, prefetch);
+    }
+
+    /**
+     * What the respondent already answered, earliest first, for the follow up
+     * of `current`: every question in the history, the rest of the current
+     * page included, but not `current` itself (sending it there suppresses
+     * the follow up). A question answered twice (a MAX_DIFF over several
+     * pages) keeps its latest answer, in its latest place.
+     * @param current
+     * @private
+     */
+    private previousAnswers(current: NativeQuestion): FollowUpPreviousAnswer[] {
+        const byRef = new Map<string, FollowUpPreviousAnswer>();
+        for (let i = 0; i < this.history.size(); i++) {
+            const node = this.history.get(i);
+            if (!node) continue;
+            for (const question of node.questions) {
+                if (question.ref === current.ref) continue;
+                if (FOLLOWUP_SKIPPED_PREVIOUS_TYPES.includes(question.type as FEEDBACKAPPANSWERTYPE)) continue;
+                const answer = this.followUpAnswerValue(question, node.answers?.find((a) => a.key === question.ref));
+                if (answer === undefined) continue;
+                byRef.delete(question.ref);
+                byRef.set(question.ref, {title: question.title, answer});
+            }
+        }
+        return [...byRef.values()];
+    }
+
+    /**
+     * An answer as the follow up endpoint takes it: a string, a boolean for a
+     * Yes/No question, or a list of strings. undefined when left blank.
+     * @private
+     */
+    private followUpAnswerValue(question: NativeQuestion, answer: NativeAnswer | undefined): string | boolean | string[] | undefined {
+        const values = (answer?.value ?? []).filter((v) => v !== undefined && v !== null && v !== "");
+        if (values.length === 0) return undefined;
+
+        if (question.type === FEEDBACKAPPANSWERTYPE.BOOLEAN && values.length === 1 && ["Yes", "No"].includes(values[0])) {
+            return values[0] === "Yes";
+        }
+
+        if (question.type === FEEDBACKAPPANSWERTYPE.MULTI_QUESTION_MATRIX) {
+            const rows = this.parseMatrixAnswerPre({key: question.ref, value: values});
+            const lines = rows.map((r) => `${r.key}: ${(Array.isArray(r.value) ? r.value : [r.value]).join(", ")}`);
+            return lines.length > 0 ? lines : undefined;
+        }
+
+        const strings = values.map((v) => typeof v === "string" ? v : JSON.stringify(v));
+        return strings.length === 1 ? strings[0] : strings;
+    }
+
+    /**
+     * What the survey will still ask, soonest first: the questions of the
+     * pages ahead on the route the respondent will actually take. The route is
+     * followed while it is certain, so it stops after a page whose way out
+     * depends on its own answers, and before a page whose preconditions depend
+     * on a question not answered yet.
+     * @private
+     */
+    private upcomingQuestions(): FollowUpUpcomingQuestion[] {
+        const current = this.history.back();
+        if (!current) return [];
+
+        const upcoming: FollowUpUpcomingQuestion[] = [];
+        const seen = new Set<string>();
+        const visited = new Set<string>();
+
+        // The way out of the page being answered is known: its answers are in.
+        let node: PageNode = current.isFollowup && current.origin ? current.origin : current;
+        let answers: NativeAnswer[] | null = node.answers ?? [];
+
+        while (!visited.has(node.id)) {
+            visited.add(node.id);
+
+            let nextId: string | undefined;
+            if (answers) {
+                const route = this.graph.findRoute(node, answers);
+                nextId = !route
+                    ? this.graph.getNextEdgeByDefault(node)
+                    : route.transition === TransitionType.PAGE ? route.transitionDestiny ?? undefined : undefined;
+            } else {
+                // Not answered yet: only a page without conditions has a known way out
+                const conditional = node.edges.some((e) =>
+                    e.typeCondition !== ConditionType.DIRECT && e.typeCondition !== ConditionType.PRECONDITIONAL &&
+                    e.typeCondition !== ConditionType.QUESTION && !isParameterShowRule(e));
+                if (conditional) break;
+                nextId = this.graph.getNextEdgeByDefault(node);
+            }
+
+            const next = nextId ? this.graph.getNodeById(nextId) : undefined;
+            if (!next) break;
+
+            const preconditions = next.edges.filter((e) =>
+                e.typeCondition === ConditionType.PRECONDITIONAL || e.typeCondition === ConditionType.QUESTION);
+            if (preconditions.some((e) => !this.latestAnswer(e.questionRef))) break;
+
+            if (this.skipsByPreconditions(next)) {
+                // Skipped pages route on with no answers (see renderNextQuestion)
+                node = next;
+                answers = [];
+                continue;
+            }
+
+            for (const question of next.questions) {
+                if (question.type === FEEDBACKAPPANSWERTYPE.INFO_PAGE) continue;
+                if (this.hidesQuestion(next, question)) continue;
+                // A MAX_DIFF is served as one page per screen, all with the same ref
+                if (seen.has(question.ref)) continue;
+                seen.add(question.ref);
+                upcoming.push({title: question.title});
+            }
+            node = next;
+            answers = null;
+        }
+
+        return upcoming;
     }
 
     /**
@@ -1316,7 +1838,7 @@ export class Form {
     private async processNextQuestion(form: HTMLElement) {
         const page = this.history.back();
 
-        if (!page) throw new Error("No page found");
+        if (!page) throw new SubmitError("NO_PAGE", "No page found");
 
         // A follow up page never chains another follow up: its questions come
         // back from the API flagged as `followup`, which would otherwise ask
@@ -1418,98 +1940,14 @@ export class Form {
             : [...(routingNode.answers ?? []), ...this.feedback.answers];
 
         // Get next page from the graph
-        let nextPage = this.graph.getNextPage(routingNode, routingAnswers);
+        const next = this.nextShownPage(routingNode, routingAnswers);
+        const nextPage = next.page;
 
         if (!nextPage) {
+            this.endScreenId = next.endScreenId;
             this.finish();
             return;
         }
-
-        // --- NEW: Check preconditional routes ---
-        const preconditionalRoute: PageRoute[] = nextPage.edges.filter(edge => edge.typeCondition === 'PRECONDITIONAL').sort((a, b) => {
-            // Sort by position
-            if (a.position < b.position) return -1;
-            if (a.position > b.position) return 1;
-            return 0;
-        });
-
-        if (preconditionalRoute?.length > 0) {
-            // Determine if there are ALLOW routes — if so, ALL must be satisfied (AND logic)
-            const hasAllowRoutes = preconditionalRoute.some(route => route.transition === TransitionType.ALLOW);
-            let allAllowMet = hasAllowRoutes; // starts true, will be set to false if any ALLOW fails
-
-            for (const route of preconditionalRoute) {
-                // FIX: Search the answer SPECIFIC to this route's questionRef, not a generic one
-                let foundAnswer: NativeAnswer | undefined;
-                for (let i = this.history.size() - 1; i >= 0; i--) {
-                    const node = this.history.get(i);
-                    if (!node) continue;
-                    foundAnswer = node.answers?.find((ans: NativeAnswer) => ans.key === route.questionRef);
-                    if (foundAnswer) break;
-                }
-
-                let conditionMet = false;
-                if (foundAnswer) {
-                    const question = this.formData?.questions.find(q => q.ref === route.questionRef);
-                    const answerVals = Array.isArray(foundAnswer.value) ? foundAnswer.value : [foundAnswer.value];
-                    const routeVals = Array.isArray(route.value) ? route.value : [route.value];
-
-                    // Lógica especial para matrices
-                    if (question?.type === FEEDBACKAPPANSWERTYPE.MULTI_QUESTION_MATRIX) {
-                        conditionMet = this.evaluateMatrixPreconditional(route, foundAnswer);
-                    } else {
-                        switch (route.typeOperator) {
-                            case 'EQUAL':
-                                conditionMet = answerVals.some((v: any) => routeVals.includes(v));
-                                break;
-                            case 'NOEQUAL':
-                                conditionMet = answerVals.every((v: any) => !routeVals.includes(v));
-                                break;
-                            case 'GREATER':
-                                conditionMet = answerVals.some((v: any) => Number(v) > Number(routeVals[0]));
-                                break;
-                            case 'LESS':
-                                conditionMet = answerVals.some((v: any) => Number(v) < Number(routeVals[0]));
-                                break;
-                            case 'GREATEREQUAL':
-                                conditionMet = answerVals.some((v: any) => Number(v) >= Number(routeVals[0]));
-                                break;
-                            case 'LESSEQUAL':
-                                conditionMet = answerVals.some((v: any) => Number(v) <= Number(routeVals[0]));
-                                break;
-                            case 'INQ':
-                                conditionMet = answerVals.some((v: any) => routeVals.includes(v));
-                                break;
-                            case 'NINQ':
-                                conditionMet = answerVals.every((v: any) => !routeVals.includes(v));
-                                break;
-                            default:
-                                break;
-                        }
-                    }
-                }
-
-                // Apply transition logic per route
-                if (route.transition === TransitionType.ALLOW) {
-                    // FIX: AND logic — if ANY ALLOW condition fails, page is not allowed
-                    if (!conditionMet) {
-                        allAllowMet = false;
-                    }
-                } else if (route.transition === TransitionType.NEXT && conditionMet) {
-                    this.feedback.answers = [];
-                    if (nextPage) await this.renderNextQuestion(form, nextPage);
-                    return;
-                }
-            }
-
-            const allowToContinue = hasAllowRoutes ? allAllowMet : true;
-            if (!allowToContinue) {
-                this.feedback.answers = []
-                if (nextPage) await this.renderNextQuestion(form, nextPage);
-                return;
-            }
-        }
-        // --- END NEW ---
 
         nextPage.elements = renderQuestions(
             nextPage.questions,
@@ -1519,10 +1957,16 @@ export class Form {
             () => this.autoSend()
         );
 
+        // DD-1097: a reopened survey fills in what was saved further on.
+        if (this.savedAnswers) prefillPage(nextPage.elements, nextPage.questions, this.savedAnswers);
+
         form.innerHTML = "";
 
         nextPage.elements?.forEach((element) => form.appendChild(element));
+        this.showUrlScore(form);
         armGhostTapGuard(form);
+        // Prefilled options that auto-advance must not send the page by themselves.
+        if (this.savedAnswers) cancelAutoAdvance(form);
 
         this.history.enqueue(nextPage);
         this.syncBackButton();
@@ -1543,6 +1987,389 @@ export class Form {
         this.autofocusAfterRender("navigation");
     }
 
+
+    /**
+     * The next page to show after `from`, answered with `answers`, and its
+     * questions set (`questions`): pages whose preconditions are not met, or
+     * whose questions are all hidden, are skipped, routing on from them with
+     * no answers. No page: the survey ends, on `endScreenId` (DD-29).
+     *
+     * Questions hidden by earlier answers (DD-1094): a matrix whose rows come
+     * from another question, and a question with its own "show only if" rule.
+     * A hidden question is not required and sends no answer.
+     * @private
+     */
+    private nextShownPage(from: PageNode, answers: NativeAnswer[]): {page: PageNode | null; endScreenId?: string} {
+        let node = from;
+        let routing = answers;
+        // A survey has a finite number of pages; the guard stops a route loop.
+        for (let steps = 0; steps <= (this.formData?.pages?.length ?? 0) + 1; steps++) {
+            const next = this.graph.getNextPage(node, routing);
+            if (!next) return {page: null, endScreenId: this.graph.getEndScreenId(node, routing)};
+
+            if (!this.skipsByPreconditions(next)) {
+                next.questions = pipeQuestions(
+                    shownQuestions(next.allQuestions, (ref) => this.latestAnswer(ref))
+                        .filter((question) => !this.hidesQuestion(next, question)),
+                    (ref) => this.pipedAnswerText(ref));
+                if (next.questions.length > 0) return {page: next};
+            }
+            node = next;
+            routing = [];
+        }
+        return {page: null};
+    }
+
+    /**
+     * Whether `page` has to be skipped because of its PRECONDITIONAL routes:
+     * a NEXT route whose condition is met, or any ALLOW route that is not
+     * (they combine with AND). Conditions are checked against the latest
+     * answer to each route's question in the history.
+     * @param page
+     * @private
+     */
+    private skipsByPreconditions(page: PageNode): boolean {
+        return this.blockedBy(page.edges.filter(edge =>
+            edge.typeCondition === ConditionType.PRECONDITIONAL || isParameterShowRule(edge)));
+    }
+
+    /**
+     * Whether `question` of `page` is hidden by its own QUESTION rules
+     * (DD-1094): same logic as a page's preconditions, on the rules whose
+     * `targetQuestionRef` is the question.
+     */
+    private hidesQuestion(page: PageNode, question: NativeQuestion): boolean {
+        return this.blockedBy(page.edges.filter(edge =>
+            edge.typeCondition === ConditionType.QUESTION && edge.targetQuestionRef === question.ref));
+    }
+
+    /**
+     * Whether a set of show / skip rules blocks what they apply to: a NEXT
+     * rule whose condition is met, or any ALLOW rule that is not (AND).
+     */
+    private blockedBy(routes: PageRoute[]): boolean {
+        const preconditionalRoute: PageRoute[] = [...routes].sort((a, b) => {
+            // Sort by position
+            if (a.position < b.position) return -1;
+            if (a.position > b.position) return 1;
+            return 0;
+        });
+
+        if (preconditionalRoute.length === 0) return false;
+
+        // Determine if there are ALLOW routes — if so, ALL must be satisfied (AND logic)
+        const hasAllowRoutes = preconditionalRoute.some(route => route.transition === TransitionType.ALLOW);
+        let allAllowMet = hasAllowRoutes; // starts true, will be set to false if any ALLOW fails
+        // DD-1333: ALLOW rules with `matchAny` are one OR group (one met is enough)
+        const anyGroup: boolean[] = [];
+
+        for (const route of preconditionalRoute) {
+            // FIX: Search the answer SPECIFIC to this route's questionRef, not a generic one
+            // DD-1333: a parameter rule reads the survey link, not an answer
+            const foundAnswer = route.typeCondition === ConditionType.PARAMETER
+                ? urlParamAnswer(route.questionRef)
+                : this.latestAnswer(route.questionRef);
+
+            let conditionMet = false;
+            if (foundAnswer) {
+                const question = route.typeCondition === ConditionType.PARAMETER
+                    ? undefined
+                    : this.formData?.questions.find(q => q.ref === route.questionRef);
+                const answerVals = Array.isArray(foundAnswer.value) ? foundAnswer.value : [foundAnswer.value];
+                const routeVals = routeValuesFor(Array.isArray(route.value) ? route.value : [route.value], question);
+
+                // Lógica especial para matrices
+                if (question?.type === FEEDBACKAPPANSWERTYPE.MULTI_QUESTION_MATRIX) {
+                    conditionMet = this.evaluateMatrixPreconditional(route, foundAnswer);
+                } else {
+                    switch (route.typeOperator) {
+                        case 'EQUAL':
+                            conditionMet = answerVals.some((v: any) => routeVals.includes(v));
+                            break;
+                        case 'NOEQUAL':
+                            conditionMet = answerVals.every((v: any) => !routeVals.includes(v));
+                            break;
+                        case 'GREATER':
+                            conditionMet = answerVals.some((v: any) => Number(v) > Number(routeVals[0]));
+                            break;
+                        case 'LESS':
+                            conditionMet = answerVals.some((v: any) => Number(v) < Number(routeVals[0]));
+                            break;
+                        case 'GREATEREQUAL':
+                            conditionMet = answerVals.some((v: any) => Number(v) >= Number(routeVals[0]));
+                            break;
+                        case 'LESSEQUAL':
+                            conditionMet = answerVals.some((v: any) => Number(v) <= Number(routeVals[0]));
+                            break;
+                        case 'INQ':
+                            conditionMet = answerVals.some((v: any) => routeVals.includes(v));
+                            break;
+                        case 'NINQ':
+                            conditionMet = answerVals.every((v: any) => !routeVals.includes(v));
+                            break;
+                        default:
+                            break;
+                    }
+                }
+            }
+
+            // Apply transition logic per route
+            if (route.transition === TransitionType.ALLOW) {
+                // FIX: AND logic — if ANY ALLOW condition fails, page is not allowed
+                if (route.matchAny) {
+                    anyGroup.push(conditionMet);
+                } else if (!conditionMet) {
+                    allAllowMet = false;
+                }
+            } else if (route.transition === TransitionType.NEXT && conditionMet) {
+                return true;
+            }
+        }
+
+        if (!hasAllowRoutes) return false;
+        return !allAllowMet || (anyGroup.length > 0 && !anyGroup.some(Boolean));
+    }
+
+    // ===============================================
+    // DD-1097: Save for later
+    // ===============================================
+
+    /**
+     * Whether this survey offers "Save for later": the host asks for it (the
+     * hosted survey link; popups never do) and the survey has it on. Never for
+     * dynamic (AI) surveys or previews.
+     * @public
+     */
+    public saveForLaterOn(): boolean {
+        return this.formOptionsConfig.saveForLater === true &&
+            this.formData?.style?.saveForLater === true &&
+            this.formData?.mode !== "AGENT" &&
+            !this.agentForm;
+    }
+
+    /** Where this browser keeps the session to reopen, per survey (or campaign link). */
+    private resumeStorageKey(): string {
+        return `magicfeedback-resume-${this.appId}`;
+    }
+
+    /** The session to reopen: `?resume=` on the link, else the one this browser kept. */
+    private sessionToResume(): string | undefined {
+        try {
+            const fromLink = new URLSearchParams(window.location.search).get(RESUME_PARAM);
+            if (fromLink) return fromLink;
+        } catch (_) {
+            // no window (tests)
+        }
+        try {
+            const kept = localStorage.getItem(this.resumeStorageKey());
+            if (kept) return JSON.parse(kept)?.sessionId || undefined;
+        } catch (_) {
+            // Safari private mode, partitioned iframes
+        }
+        return undefined;
+    }
+
+    /** Keep the session in this browser, so opening the survey again resumes it. */
+    private rememberSession() {
+        if (!this.saveForLaterOn() || !this.id || this.config.get<boolean>("dryRun")) return;
+        try {
+            localStorage.setItem(this.resumeStorageKey(), JSON.stringify({sessionId: this.id, savedAt: new Date().toISOString()}));
+        } catch (e) {
+            this.log.log("Could not keep the session to resume", e);
+        }
+    }
+
+    private forgetSession() {
+        try {
+            localStorage.removeItem(this.resumeStorageKey());
+        } catch (_) {
+            // nothing kept
+        }
+    }
+
+    /**
+     * Ask the API for the saved answers of the session to reopen. A campaign
+     * link (one per contact) needs no session id: the API finds its latest.
+     * Anything not resumable (expired, submitted, unknown) starts fresh.
+     * @private
+     */
+    private async loadSavedSession() {
+        if (this.config.get<boolean>("dryRun")) return;
+        const sessionId = this.sessionToResume();
+        const campaign = this.publicKey === "";
+        if (!sessionId && !campaign) return;
+
+        const saved = await getSavedSession(this.url, {
+            sessionId,
+            ...(campaign ? {campaignSession: this.appId} : {integration: this.appId, publicKey: this.publicKey}),
+        }, this.log);
+
+        if (!saved?.sessionId || !saved.answers?.length) {
+            if (sessionId) this.forgetSession();
+            return;
+        }
+        this.id = saved.sessionId;
+        this.savedAnswers = new Map(saved.answers.map((a) => [a.key, a.value]));
+        this.rememberSession();
+    }
+
+    /** Questions that take an answer, once per ref (a MAX_DIFF is served on several pages). */
+    private answerableRefs(): string[] {
+        const refs = new Set<string>();
+        (this.formData?.questions ?? []).forEach((q) => {
+            if (q.type !== FEEDBACKAPPANSWERTYPE.INFO_PAGE) refs.add(q.ref);
+        });
+        return [...refs];
+    }
+
+    /**
+     * Questions with an answer on the pages of the history (the current one
+     * included). A saved answer of a page off the path taken (the respondent
+     * went back and changed a routing answer) is not counted.
+     */
+    private answeredCount(): number {
+        const answered = new Set<string>();
+        for (let i = 0; i < this.history.size(); i++) {
+            const page = this.history.get(i);
+            (page?.answers ?? []).forEach((a) => {
+                if (!a.key.startsWith("extra-option-") && a.value?.length) answered.add(a.key);
+            });
+            (page?.questions ?? []).forEach((q) => {
+                if (this.savedAnswers?.get(q.ref)?.length) answered.add(q.ref);
+            });
+        }
+        return this.answerableRefs().filter((ref) => answered.has(ref)).length;
+    }
+
+    /** Whether a required question of `page` has no saved answer. */
+    private missesRequired(page: PageNode, saved: Map<string, string[]>): boolean {
+        return page.questions.some((q) => q.require &&
+            ![FEEDBACKAPPANSWERTYPE.CONSENT, FEEDBACKAPPANSWERTYPE.INFO_PAGE].includes(q.type as FEEDBACKAPPANSWERTYPE) &&
+            !saved.get(q.ref)?.length);
+    }
+
+    /**
+     * Rebuild the way the respondent went, from the first page (rendered and
+     * in the history) through the saved answers: each page is rendered, filled
+     * and added to the history as if sent, so Back shows it with its answers.
+     * It stops on the first page left to answer: one with a required question
+     * still empty, or with questions and no saved answer. A survey changed
+     * since keeps the answers that still match; it never ends the survey by
+     * itself. Answers saved for pages further on are filled in when those
+     * pages come. Follow ups are not asked again.
+     * @private
+     */
+    private replaySavedPages(questionContainer: HTMLElement) {
+        const saved = this.savedAnswers;
+        const first = this.history.back();
+        if (!saved || !first) return;
+
+        let page: PageNode = first;
+        prefillPage(page.elements, page.questions, saved);
+
+        for (;;) {
+            const answers = answersFor(page.questions, saved);
+            page.setAnswer(answers);
+
+            // The first page left to answer: a required question still empty
+            // (saved on this page, or added to the survey since), or a page
+            // with questions and no saved answer. Stopping early costs one
+            // Next: the pages after it are filled in as they come.
+            if (this.missesRequired(page, saved)) break;
+            const answerable = page.questions.some((q) => q.type !== FEEDBACKAPPANSWERTYPE.INFO_PAGE);
+            if (answerable && answers.length === 0) break;
+
+            const next = this.nextShownPage(page, answers).page;
+            if (!next) break;
+
+            next.elements = renderQuestions(
+                next.questions,
+                this.formOptionsConfig.questionFormat,
+                this.lang(),
+                this.formData?.product,
+                () => this.autoSend()
+            );
+            prefillPage(next.elements, next.questions, saved);
+            this.history.enqueue(next);
+            page = next;
+        }
+
+        if (page !== first) {
+            questionContainer.innerHTML = "";
+            page.elements.forEach((element) => questionContainer.appendChild(element));
+            armGhostTapGuard(questionContainer);
+            this.syncBackButton();
+        }
+        // Filling ticks options that auto-advance: never on the way back in.
+        cancelAutoAdvance(questionContainer);
+
+        this.resumed = {
+            sessionId: this.id,
+            answered: this.answeredCount(),
+            total: this.answerableRefs().length,
+            // Set by generateForm from the progress, as the header counts.
+            questionNumber: 1,
+        };
+        // Kept: the pages after this one are filled in as the respondent
+        // goes on (renderNextQuestion), and each sent page updates it.
+    }
+
+    /**
+     * "Save for later" (DD-1097): store what is on the current page, even with
+     * required questions empty, and keep the session in this browser. The page
+     * stays as it is: Next still works, and the host shows its Saved screen.
+     * Returns how much is answered and the link that reopens the survey here
+     * (on another device too). Throws a SubmitError when it could not save.
+     * @public
+     */
+    public async saveForLater(): Promise<SaveForLaterResult> {
+        if (!this.saveForLaterOn()) throw new SubmitError("SEND_FAILED", "Save for later is off");
+        if (this.completed) throw new SubmitError("SEND_FAILED", "Already submitted");
+
+        const questionContainer = document.getElementById("magicfeedback-questions-" + this.appId) as HTMLElement;
+        cancelAutoAdvance(questionContainer);
+        await awaitUploadReady(questionContainer);
+
+        // The answers on screen, without the required check.
+        this.answer();
+        if (this.invalidEmail) throw new SubmitError("INVALID_EMAIL", "Invalid email");
+
+        const response = await this.pushAnswers(false);
+        if (!response) throw new SubmitError("SEND_FAILED", "No response");
+        this.id = response;
+        this.rememberSession();
+
+        let resumeUrl = "";
+        try {
+            const url = new URL(window.location.href);
+            url.searchParams.set(RESUME_PARAM, this.id);
+            resumeUrl = url.toString();
+        } catch (_) {
+            // no window (tests)
+        }
+
+        return {
+            sessionId: this.id,
+            answered: this.answeredCount(),
+            total: this.answerableRefs().length,
+            resumeUrl,
+        };
+    }
+
+    /** Display text of the latest answer to `ref` for `{{ref}}` piping (DD-1111). */
+    private pipedAnswerText(ref: string): string | undefined {
+        const question = this.formData?.questions?.find((q) => q.ref === ref);
+        return answerDisplayText(question, this.latestAnswer(ref));
+    }
+
+    /** Latest answer to `key` in the history, current page included. */
+    private latestAnswer(key: string): NativeAnswer | undefined {
+        for (let i = this.history.size() - 1; i >= 0; i--) {
+            const found = this.history.get(i)?.answers?.find((ans: NativeAnswer) => ans.key === key);
+            if (found) return found;
+        }
+        return undefined;
+    }
 
     /**
      * Hide the back button while there is no previous page to return to.
@@ -1611,6 +2438,7 @@ export class Form {
             style?: Record<string, any>;
             clearContainer?: boolean; // default true
             wrap?: boolean; // whether to create a wrapper div with a class
+            mode?: "light" | "dark" | "auto"; // see generateFormOptions.mode
         }
     ): HTMLElement {
         const questionsArray: NativeQuestion[] = Array.isArray(question) ? question : [question];
@@ -1626,13 +2454,19 @@ export class Form {
             style = this.formData?.style || {},
             clearContainer = true,
             wrap = true,
+            mode = this.formOptionsConfig?.mode,
         } = options || {};
 
         if (clearContainer) container.innerHTML = "";
 
+        // The default stylesheet scopes its element rules (inputs, p, h2) to
+        // the survey; this marks the preview host as part of it.
+        container.classList.add("magicfeedback-preview");
+
         // Same per-integration primary color as the full form flow — see
         // applyPrimaryColor() for why hover/light/border are recomputed too.
         if (style?.primaryColor) applyPrimaryColor(container, style.primaryColor);
+        applyColorMode(container, style, mode);
 
         applyDirection(container, language);
 

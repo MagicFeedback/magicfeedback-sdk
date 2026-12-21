@@ -42,10 +42,16 @@ export function createStarRating(
     maxPlaceholder?: string,
     send: () => void = () => {
     },
-    urlParamValue?: string | null
+    urlParamValue?: string | null,
+    starColor?: 'yellow' | 'primary'
 ) {
     const size = 40;
     const selectedClass = "magicfeedback-rating-star-selected";
+    // assets.starColor "primary": filled stars take the survey's primary
+    // colour. Painted inline with !important so it beats the yellow
+    // `!important` rules every host stylesheet (SDK, MagicSurvey, popup)
+    // carries. Anything else keeps the classic yellow from the stylesheet.
+    const usePrimary = starColor === 'primary';
     const starFilled = "★";
 
     const ratingContainer = document.createElement("div");
@@ -53,6 +59,19 @@ export function createStarRating(
     ratingContainer.style.maxWidth = "300px";
     ratingContainer.style.margin = "auto";
     ratingContainer.dataset.originalSelection = '0';
+    if (usePrimary) ratingContainer.classList.add("magicfeedback-rating-star-primary");
+
+    // Fills the stars up to `value` (1-5); 0 empties them.
+    const paintStars = (value: number) => {
+        ratingContainer.querySelectorAll(".rating__star").forEach((star, starIdx) => {
+            const filled = starIdx < value;
+            star.classList.toggle(selectedClass, filled);
+            if (!usePrimary) return;
+            const style = (star as HTMLElement).style;
+            if (filled) style.setProperty("color", "var(--mf-primary)", "important");
+            else style.setProperty("color", "var(--mf-star-empty, #CCCCCC)");
+        });
+    };
 
     for (let i = 1; i <= 5; i++) {
         const ratingOption = document.createElement("label");
@@ -74,14 +93,7 @@ export function createStarRating(
         }
 
         ratingInput.addEventListener("change", () => {
-            const allStars = ratingContainer.querySelectorAll(".rating__star");
-            for (let j = 0; j < allStars.length; j++) {
-                if (j + 1 <= Number(ratingInput.value)) {
-                    if (!allStars[j].classList.contains(selectedClass)) allStars[j].classList.add(selectedClass);
-                } else {
-                    if (allStars[j].classList.contains(selectedClass)) allStars[j].classList.remove(selectedClass);
-                }
-            }
+            paintStars(Number(ratingInput.value));
             ratingContainer.dataset.originalSelection = ratingInput.value;
         });
         autoAdvanceOn(ratingInput, send);
@@ -93,34 +105,24 @@ export function createStarRating(
         starElement.classList.add("rating__star");
         starElement.textContent = starFilled;
         starElement.style.fontSize = `${size}px`;
-        starElement.style.color = "#CCCCCC";
+        starElement.style.color = "var(--mf-star-empty, #CCCCCC)";
         starElement.style.cursor = "pointer";
 
-        starElement.addEventListener("mouseenter", () => {
-            const allStars = ratingContainer.querySelectorAll(".rating__star");
-            const idx = i - 1;
-            allStars.forEach((star, starIdx) => {
-                if (starIdx <= idx) {
-                    if (!star.classList.contains(selectedClass)) star.classList.add(selectedClass);
-                } else {
-                    if (star.classList.contains(selectedClass)) star.classList.remove(selectedClass);
-                }
-            });
-        });
-        starElement.addEventListener("mouseleave", () => {
-            const original = Number(ratingContainer.dataset.originalSelection || '0');
-            const allStars = ratingContainer.querySelectorAll(".rating__star");
-            allStars.forEach((star, starIdx) => {
-                if (starIdx < original) {
-                    if (!star.classList.contains(selectedClass)) star.classList.add(selectedClass);
-                } else {
-                    if (star.classList.contains(selectedClass)) star.classList.remove(selectedClass);
-                }
-            });
-        });
+        starElement.addEventListener("mouseenter", () => paintStars(i));
+        starElement.addEventListener("mouseleave", () =>
+            paintStars(Number(ratingContainer.dataset.originalSelection || '0')));
 
         ratingOption.appendChild(starElement);
         ratingContainer.appendChild(ratingOption);
+    }
+
+    // A score prefilled from the URL (`?<ref>=4`) only checks the radio, which
+    // the stars don't show: paint it and keep it as the selection, or the
+    // visitor sees five empty stars and hovering out clears them.
+    const prefilled = ratingContainer.querySelector<HTMLInputElement>("input:checked");
+    if (prefilled) {
+        ratingContainer.dataset.originalSelection = prefilled.value;
+        paintStars(Number(prefilled.value));
     }
 
     const ratingPlaceholder = createRatingPlaceholder(minPlaceholder, maxPlaceholder);
@@ -181,10 +183,22 @@ export function createRatingNumberElement(
     const numberPlaceholders = assets?.numberPlaceholders || null;
     const hasNumberPlaceholders = !!(numberPlaceholders && Object.keys(numberPlaceholders).length);
 
-    // Row: min/max as one caption line below, left/right — the row itself
-    // reads left-to-right, so the caption bookends it the same way.
+    // Row with a text per number: every option shows its own text above
+    // its chip (or below, numberPlaceholdersPosition "bottom"), so the
+    // min/max caption would only repeat the two ends. The legacy rating
+    // keeps them as tooltips, as it always had.
+    const rowCaptions = !isColumn && !legacy && !!numberPlaceholders
+        && Object.values(numberPlaceholders).some((text) => !!text);
+    const captionPosition = assets?.numberPlaceholdersPosition === 'bottom' ? 'bottom' : 'top';
+    // Every option as tall as the tallest text, so the chips line up.
+    if (rowCaptions) ratingNumberContainer.style.alignItems = 'stretch';
+
+    // Row: min/max as one caption line, left/right — the row itself reads
+    // left-to-right, so the caption bookends it the same way. It sits where
+    // the integration's stylesheet puts it unless minMaxPlaceholderPosition
+    // says "top" or "bottom".
     let rowScaleLabels: HTMLElement | null = null;
-    if (!isColumn && (assets?.minPlaceholder || assets?.maxPlaceholder)) {
+    if (!isColumn && !rowCaptions && (assets?.minPlaceholder || assets?.maxPlaceholder)) {
         rowScaleLabels = document.createElement('div');
         rowScaleLabels.classList.add('magicfeedback-rating-number-scale-labels');
 
@@ -215,7 +229,7 @@ export function createRatingNumberElement(
     if (isColumn && !hasNumberPlaceholders) {
         ratingNumberContainer.classList.add('magicfeedback-rating-number-container-column--bare');
     }
-    if ((!isColumn || !hasNumberPlaceholders) && (assets?.minPlaceholder || assets?.maxPlaceholder)) {
+    if ((isColumn ? !hasNumberPlaceholders : !rowCaptions) && (assets?.minPlaceholder || assets?.maxPlaceholder)) {
         // order="rtl" flips the list itself (rendered column-reverse),
         // so the end each label sits next to flips with it.
         const topText = order === 'ltr' ? assets?.minPlaceholder : assets?.maxPlaceholder;
@@ -284,22 +298,40 @@ export function createRatingNumberElement(
         if (legacy) ratingNumber.style.fontWeight = 'normal';
         ratingValue.appendChild(ratingNumber);
 
-        if (isColumn) {
+        if ((isColumn || rowCaptions) && ownPlaceholder) {
             // Column rows have room to show the option's own text plainly —
             // capsule row, not squeezed into a bead the way row mode is.
-            if (ownPlaceholder) {
-                const ratingText = document.createElement('span');
-                ratingText.textContent = ownPlaceholder;
-                ratingText.classList.add('magicfeedback-rating-number-value-label');
-                ratingValue.appendChild(ratingText);
-            }
-        } else if (numberPlaceholders && numberPlaceholders[i]) {
-            // Row mode has no room for text per option — surface it as a
-            // hoverable tooltip instead.
+            // A captioned row gets it too, hidden, for when it stacks.
+            const ratingText = document.createElement('span');
+            ratingText.textContent = ownPlaceholder;
+            ratingText.classList.add('magicfeedback-rating-number-value-label');
+            if (!isColumn) ratingText.style.display = 'none';
+            ratingValue.appendChild(ratingText);
+        } else if (!isColumn && !rowCaptions && numberPlaceholders && numberPlaceholders[i]) {
+            // Legacy row: no text per option, only a hoverable tooltip.
             containerLabel.title = numberPlaceholders[i];
         }
 
         containerLabel.appendChild(ratingValue);
+
+        if (rowCaptions) {
+            // The option becomes a column: its text, then the chip (or the
+            // other way round). The text is a label for the same input, so
+            // clicking it answers too. Options without text keep an empty
+            // caption, so every chip still lines up.
+            const caption = document.createElement('label');
+            caption.htmlFor = input.id;
+            caption.classList.add('magicfeedback-rating-number-option-caption');
+            caption.textContent = ownPlaceholder || '';
+            ratingOption.classList.add('magicfeedback-rating-number-option--captioned');
+            ratingOption.classList.add(`magicfeedback-rating-number-option--caption-${captionPosition}`);
+            // Inline, not a stylesheet rule: integrations that ship their own
+            // copy of the CSS (MagicSurvey) lay the option out as a row.
+            ratingOption.style.flexDirection = captionPosition === 'top' ? 'column' : 'column-reverse';
+            ratingOption.style.justifyContent = 'flex-end';
+            ratingOption.appendChild(caption);
+        }
+
         ratingOption.appendChild(containerLabel);
         ratingNumberContainer.appendChild(ratingOption);
     }
@@ -309,10 +341,21 @@ export function createRatingNumberElement(
     // The "after" label always sits right after the container, so the
     // container + label-block spacing rule holds in a stacked row too.
     if (columnAfterLabel) element.appendChild(columnAfterLabel);
-    if (rowScaleLabels) element.appendChild(rowScaleLabels);
+    if (rowScaleLabels) {
+        const position = assets?.minMaxPlaceholderPosition;
+        if (position === 'top' || position === 'bottom') {
+            rowScaleLabels.classList.add(`magicfeedback-rating-number-scale-labels--${position}`);
+            // Inline order: MagicSurvey's own CSS moves the caption above
+            // the row with order -1, so the DOM position alone isn't enough.
+            rowScaleLabels.style.order = position === 'top' ? '-1' : '1';
+        }
+        if (position === 'top') element.insertBefore(rowScaleLabels, ratingNumberContainer);
+        else element.appendChild(rowScaleLabels);
+    }
 
     if (!isColumn && !legacy) {
-        stackRowWhenNarrow(element, ratingNumberContainer, maxRatingNumber - minRatingNumber + 1, order);
+        stackRowWhenNarrow(element, ratingNumberContainer, maxRatingNumber - minRatingNumber + 1, order,
+            rowCaptions ? RATING_NUMBER_MIN_CAPTIONED_WIDTH : RATING_NUMBER_MIN_CHIP_WIDTH);
     }
 
     if (assets?.extraOption && assets?.extraOptionText) {
@@ -385,6 +428,9 @@ function legacyInlineText(assets: any): (value: number) => string | undefined {
 /** Narrowest a row chip may get before the row stacks into a column. */
 export const RATING_NUMBER_MIN_CHIP_WIDTH = 44;
 
+/** The same for a chip with its own text above or below it. */
+export const RATING_NUMBER_MIN_CAPTIONED_WIDTH = 72;
+
 /**
  * A row that can't give every chip RATING_NUMBER_MIN_CHIP_WIDTH (an 11-point
  * NPS on a phone, a narrow pop-in) turns into the bare column layout, and
@@ -392,10 +438,17 @@ export const RATING_NUMBER_MIN_CHIP_WIDTH = 44;
  * itself, not the window. Only classes and the flex direction change, so
  * the inputs, their order and a checked answer stay as they are.
  */
-function stackRowWhenNarrow(element: HTMLElement, container: HTMLElement, optionCount: number, order: string) {
+function stackRowWhenNarrow(
+    element: HTMLElement,
+    container: HTMLElement,
+    optionCount: number,
+    order: string,
+    minChipWidth = RATING_NUMBER_MIN_CHIP_WIDTH,
+) {
     if (typeof ResizeObserver === 'undefined') return;
 
     const isDense = container.classList.contains('magicfeedback-rating-number-container-row--dense');
+    const isCaptioned = !!container.querySelector('.magicfeedback-rating-number-option--captioned');
     let rowGap = 0;
     let stacked = false;
 
@@ -413,14 +466,24 @@ function stackRowWhenNarrow(element: HTMLElement, container: HTMLElement, option
         container.classList.toggle('magicfeedback-rating-number-container-row', !stack);
         container.classList.toggle('magicfeedback-rating-number-container-row--dense', !stack && isDense);
         container.classList.toggle('magicfeedback-rating-number-container-column', stack);
-        container.classList.toggle('magicfeedback-rating-number-container-column--bare', stack);
+        container.classList.toggle('magicfeedback-rating-number-container-column--bare', stack && !isCaptioned);
         container.style.flexDirection = stack
             ? (order === 'ltr' ? 'column' : 'column-reverse')
             : (order === 'ltr' ? 'row' : 'row-reverse');
 
-        container.querySelectorAll(':scope > .magicfeedback-rating-number-option').forEach((option) => {
+        container.querySelectorAll<HTMLElement>(':scope > .magicfeedback-rating-number-option').forEach((option) => {
             option.classList.toggle('magicfeedback-rating-number-option-row', !stack);
             option.classList.toggle('magicfeedback-rating-number-option-column', stack);
+
+            // A captioned row stacks like a column with text per option:
+            // the text moves from above/below the chip into it.
+            if (!option.classList.contains('magicfeedback-rating-number-option--captioned')) return;
+            const top = option.classList.contains('magicfeedback-rating-number-option--caption-top');
+            option.style.flexDirection = stack ? '' : (top ? 'column' : 'column-reverse');
+            option.querySelectorAll<HTMLElement>('.magicfeedback-rating-number-option-caption')
+                .forEach((caption) => { caption.style.display = stack ? 'none' : ''; });
+            option.querySelectorAll<HTMLElement>('.magicfeedback-rating-number-value-label')
+                .forEach((label) => { label.style.display = stack ? '' : 'none'; });
         });
     };
 
@@ -445,7 +508,7 @@ function stackRowWhenNarrow(element: HTMLElement, container: HTMLElement, option
             pending = false;
             // Read the gap while it is still a row: the column has its own.
             if (!stacked) rowGap = parseFloat(getComputedStyle(container).columnGap) || 0;
-            const needed = optionCount * RATING_NUMBER_MIN_CHIP_WIDTH + (optionCount - 1) * rowGap;
+            const needed = optionCount * minChipWidth + (optionCount - 1) * rowGap;
             setStacked(lastWidth < needed);
         });
     }).observe(element);
