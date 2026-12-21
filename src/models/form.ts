@@ -697,9 +697,9 @@ export class Form {
 
     /**
      * DD-1372: a new score from the drop down is saved at once on the same
-     * session (the API keeps the latest answer of each question). The page on
-     * screen stays as it is (MVP); the rating page remembers the new value,
-     * so Back and later conditions see it.
+     * session (the API keeps the latest answer of each question). The rating
+     * page remembers the new value, so Back and later conditions see it.
+     * DD-1426: the next page follows the new score (see rerouteAfterScoreChange).
      */
     private changeUrlScore(value: string) {
         const score = this.urlScore;
@@ -733,6 +733,38 @@ export class Form {
         void save.then(() => {
             if (this.scoreSavePending === save) this.scoreSavePending = null;
         });
+
+        this.rerouteAfterScoreChange(score.page, answer).catch((e) => this.log.err(e));
+    }
+
+    /**
+     * DD-1426: the page on screen is the one that follows the score page. If
+     * the new score routes to another page, swap it, keeping the answers the
+     * visitor already typed for the questions both pages share.
+     * @private
+     */
+    private async rerouteAfterScoreChange(scorePage: PageNode, answer: NativeAnswer) {
+        const current = this.history.back();
+        if (this.sending || !current || current.isFollowup) return;
+        if (this.history.get(this.history.size() - 2) !== scorePage) return;
+
+        const next = this.nextShownPage(scorePage, [answer]);
+        // The new score would end the survey: keep the page on screen, never submit from here.
+        if (!next.page || next.page.id === current.id) return;
+
+        const form = document.getElementById("magicfeedback-questions-" + this.appId);
+        if (!form) return;
+
+        // What the visitor typed so far (not sent yet), read with the page's own collector.
+        const sentAnswers = this.feedback.answers;
+        const wasInvalidEmail = this.invalidEmail;
+        const typed = new Map(this.answer().map((a) => [a.key, a.value] as [string, string[]]));
+        this.feedback.answers = sentAnswers;
+        this.invalidEmail = wasInvalidEmail;
+
+        this.history.rollback();
+        if (this.urlScore) this.urlScore.shown = false;
+        await this.showPage(form, next.page, typed);
     }
 
     /**
@@ -1949,6 +1981,15 @@ export class Form {
             return;
         }
 
+        await this.showPage(form, nextPage);
+    }
+
+    /**
+     * Draw `nextPage` in `form` and add it to the history. `typed` are answers
+     * to put back into its questions (DD-1426), on top of the saved ones.
+     * @private
+     */
+    private async showPage(form: HTMLElement, nextPage: PageNode, typed?: Map<string, string[]>) {
         nextPage.elements = renderQuestions(
             nextPage.questions,
             this.formOptionsConfig.questionFormat,
@@ -1959,6 +2000,7 @@ export class Form {
 
         // DD-1097: a reopened survey fills in what was saved further on.
         if (this.savedAnswers) prefillPage(nextPage.elements, nextPage.questions, this.savedAnswers);
+        if (typed?.size) prefillPage(nextPage.elements, nextPage.questions, typed);
 
         form.innerHTML = "";
 
@@ -1966,7 +2008,7 @@ export class Form {
         this.showUrlScore(form);
         armGhostTapGuard(form);
         // Prefilled options that auto-advance must not send the page by themselves.
-        if (this.savedAnswers) cancelAutoAdvance(form);
+        if (this.savedAnswers || typed?.size) cancelAutoAdvance(form);
 
         this.history.enqueue(nextPage);
         this.syncBackButton();

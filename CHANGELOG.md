@@ -6,6 +6,10 @@ We recommend keeping your SDK up-to-date to benefit from the latest features, bu
 
 Please refer to the specific version number for detailed information.
 
+## 🚀 [2.2.71] - 2026-12-21
+- **Change (DD-1426):** with the email score line (`emailScoreSummary`), a new score picked from "Change answer" now moves the page that follows it: the survey's routes are evaluated again with the new score and, if they lead to another page, that page replaces the one on screen (same response, one history entry, Back goes to the rating page). Answers already typed for questions both pages share are kept. If the new score would end the survey, or leads to the same page, the page stays as it is.
+- **Tests:** `test/scoreSummary.form.test.ts`.
+
 ## 🚀 [2.2.70] - 2026-12-18
 - **Fix (DD-1418):** when Get Survey cannot be read (no network, no answer within 15 s, or a body that is not JSON such as a 502 page), the SDK tries once more after 1 s. If that fails too, `generate()` reports an error with the message `NETWORK_ERROR` through `onLoadedEvent`, instead of "No data for app <id>". An API refusal (JSON with `error`) is still passed on at once, without a retry. Exported as `NETWORK_ERROR` from `request.service`.
 - **Tests:** `test/get-survey-network.test.ts`.
